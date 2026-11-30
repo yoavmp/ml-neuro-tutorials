@@ -37,7 +37,7 @@ before writing a single generator line:
   Section 2 complexity curve (p=360, min_samples_leaf=5, random_state=42,
     depths 1-10, same dev split): best depth=2, val MSE=41.6389 -- matches
     the audit's complexity_curve exactly.
-  Section 2 classification-depth contrast (development-only, 753 of 1004,
+  Section 2 classification-depth contrast (train-val-only, 753 of 1004,
     251 outer-test excluded and proven disjoint, StratifiedKFold(5,
     shuffle=True, random_state=42), min_samples_leaf=5, depths 1-10): best
     depth=5, val AUC=0.5712, depth-2 AUC=0.5337, margin=0.0375 over depth 2
@@ -1125,7 +1125,7 @@ show_question("q-depth-selection")
             """
 Once a depth is selected this way, a common next step is to refit a tree at
 that depth on the *combined* training-and-validation data before the one
-final test evaluation -- using every available development participant for
+final test evaluation -- using every available train-val participant for
 the final fit, now that the depth decision no longer depends on holding any
 of them out. This notebook does not require that extra refit; it is
 mentioned here because you will see the same pattern, made explicit, in
@@ -1143,7 +1143,7 @@ The curve above chooses tree depth to predict **age** (a continuous value,
 scored by MSE, lower is better). The cell below asks the same
 "how much depth helps" question for a *different* task on the same brain
 measurements -- classifying autism versus control (a category, scored by
-ROC AUC, higher is better) -- using only the 753 development participants
+ROC AUC, higher is better) -- using only the 753 train-val participants
 Exercise 4 trained on; the 251 locked outer-test participants are excluded
 and proven so below.
 """,

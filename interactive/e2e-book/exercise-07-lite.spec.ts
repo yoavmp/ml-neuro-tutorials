@@ -118,7 +118,7 @@ test.describe("Exercise 7 — JupyterLite notebook, untouched template", () => {
     await runAllCells(page);
 
     await scrollWindowed(page, 0.05);
-    await expect(page.locator("body")).toContainText("n_train (development) = 753", { timeout: 5_000 });
+    await expect(page.locator("body")).toContainText("n_train (train-val) = 753", { timeout: 5_000 });
 
     const example = await scrollToVisible(page, "gb_model = GradientBoostingRegressor");
     // Checked to 2 decimals, not 3: Pyodide's WASM-compiled numpy/scikit-learn

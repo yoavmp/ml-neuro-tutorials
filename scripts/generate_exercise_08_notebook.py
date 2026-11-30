@@ -50,7 +50,7 @@ decimal, from the CSV's ~6-significant-figure rounding):
     consistent with the legacy notebook's own stated finding.
   Section 5 supervised pipeline (test_size=0.25, random_state=42,
     stratify=group; KFold(5, shuffle=True, random_state=13) on the 753-row
-    development partition; component_grid=[5,10,20,50,100], k_grid=[5,10,20,40]):
+    train-val partition; component_grid=[5,10,20,50,100], k_grid=[5,10,20,40]):
     this notebook's own data source selects (n_components=20, k=5), mean CV
     MSE=24.9069 -- very close to, but not identical to, the legacy audit's
     (n_components=20, k=10), mean CV MSE=24.8286 (a near-tied margin of
@@ -1299,7 +1299,7 @@ groups_full = df.loc[has_age, "group"].to_numpy()
 X_train, X_test, y_train, y_test, groups_train, groups_test = train_test_split(
     X_full, y_full, groups_full, test_size=0.25, random_state=42, stratify=groups_full
 )
-print(f"n_train (development) = {len(y_train)}   n_test = {len(y_test)} (locked; read once, below)")
+print(f"n_train (train-val) = {len(y_train)}   n_test = {len(y_test)} (locked; read once, below)")
 """,
             "wp47-504-split",
         ),

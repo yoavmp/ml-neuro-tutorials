@@ -140,7 +140,7 @@ test.describe("Exercise 8 — JupyterLite notebook, untouched template", () => {
     await expect(page.locator("body")).toContainText(
       "This activity is using: a fixed, independently computed PCA",
     );
-    await expect(page.locator("body")).toContainText("n_train (development) = 753");
+    await expect(page.locator("body")).toContainText("n_train (train-val) = 753");
   });
 
   test("stays usable at a 390px viewport", async ({ page }) => {

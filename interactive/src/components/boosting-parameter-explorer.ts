@@ -78,7 +78,7 @@ function mount(
   cohortLine.className = "widget-stats";
   cohortLine.setAttribute("data-testid", "boosting-param-cohort");
   cohortLine.textContent =
-    `Development data only: ${data.split.devSplit.nFit}-participant fitting set, ` +
+    `Training-and-validation data only: ${data.split.devSplit.nFit}-participant fitting set, ` +
     `${data.split.devSplit.nVal}-participant validation set. Feature recipe: ` +
     `${data.featureRecipe.featureCount} cortical-thickness features, the same as Exercises 2, 4, 5, and 6.`;
   container.appendChild(cohortLine);

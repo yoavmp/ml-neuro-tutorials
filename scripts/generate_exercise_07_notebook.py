@@ -32,7 +32,7 @@ against the notebook's own data source, not copied from the legacy audit.
 
 Numbers verified directly against book/lite/files/data/abide_age_brain.csv
 before writing a single generator line:
-  Section 1 data load: n_fit=564, n_val=189, n_train (development)=753,
+  Section 1 data load: n_fit=564, n_val=189, n_train (train-val)=753,
     n_test=251 (locked) -- matches every other migrated exercise exactly.
   "Build a Boosted Model" (entirely synthetic, no ABIDE data; N=24, seed=7,
     formula/coefficients from book/config/abide_modeling.json's
@@ -64,7 +64,7 @@ before writing a single generator line:
     n_trees=300.
   Section 6 pipeline (12-candidate reduced grid: lr/n_estimators pairs
     [(0.05,100), (0.05,200), (0.1,100), (0.1,200)] x max_depth in [1,2,3],
-    KFold(5, shuffle=True, random_state=13) on the 753-row development
+    KFold(5, shuffle=True, random_state=13) on the 753-row train-val
     partition): selected (learning_rate=0.1, n_estimators=200,
     max_depth=2), mean CV MSE=27.4236; refit on all 753, evaluated once on
     the locked 251-row test set: test MSE=29.3842, R2=0.685223. WP66
@@ -498,7 +498,7 @@ In this notebook you will:
 1. distinguish boosting from bagging;
 2. follow, step by step, how a boosted model corrects its own residuals;
 3. explore how learning rate, number of trees, and tree depth interact;
-4. select settings using development data and evaluate the locked test set
+4. select settings using training-and-validation data and evaluate the locked test set
    exactly once; and
 5. compare a single tree, Random Forest, and gradient boosting on identical
    held-out data.
@@ -606,7 +606,7 @@ X_fit, X_val, y_fit, y_val = train_test_split(
     X_train, y_train, test_size=0.25, random_state=7, stratify=groups_train
 )
 print(f"{len(FEATURES)} predictors")
-print(f"n_fit = {len(y_fit)}   n_val = {len(y_val)}   n_train (development) = {len(y_train)}   n_test = {len(y_test)} (locked; read once, in Section 6)")
+print(f"n_fit = {len(y_fit)}   n_val = {len(y_val)}   n_train (train-val) = {len(y_train)}   n_test = {len(y_test)} (locked; read once, in Section 6)")
 """,
             "wp46-104-load",
         ),
@@ -1072,7 +1072,7 @@ A complete, leakage-safe model-selection pipeline:
 
 1. preserve a locked test set;
 2. perform cross-validation only within the training-and-validation
-   (development) data;
+   data;
 3. compare a small parameter grid;
 4. select a configuration by **mean cross-validation MSE**;
 5. refit the selected configuration on all training-and-validation
@@ -1121,7 +1121,7 @@ max_depth_grid = {CV_DEPTH_GRID!r}
 #    lr_n_estimators_pairs, each offering all of max_depth_grid
 # 2. cv = ...           # KFold(n_splits=5, shuffle=True, random_state={CV_RANDOM_STATE})
 # 3. boosting_search = ...  # a GridSearchCV over param_grid, scoring="neg_mean_squared_error", cv=cv
-# 4. fit boosting_search on X_train, y_train ONLY (development data only)
+# 4. fit boosting_search on X_train, y_train ONLY (training-and-validation data only)
 # 5. boosting_best_model = ...  # boosting_search.best_estimator_
 # 6. boosting_test_pred = ...   # boosting_best_model.predict(X_test) -- the locked test set, read once
 # 7. boosting_test_mse = ...
@@ -1139,7 +1139,7 @@ cv = KFold(n_splits=5, shuffle=True, random_state={CV_RANDOM_STATE})
 boosting_search = GridSearchCV(
     GradientBoostingRegressor(random_state=42), param_grid, scoring="neg_mean_squared_error", cv=cv
 )
-boosting_search.fit(X_train, y_train)  # development data only
+boosting_search.fit(X_train, y_train)  # training-and-validation data only
 boosting_best_model = boosting_search.best_estimator_
 
 boosting_test_pred = boosting_best_model.predict(X_test)  # the locked test set, read once
@@ -1375,7 +1375,8 @@ def _section_8_conclusion() -> list[dict]:
   validation MSE bottoms out and rises again, the same pattern as tree
   depth in Exercise 6.
 - A complete pipeline selects settings using cross-validation on
-  development data only, then evaluates the locked test set exactly once.
+  training-and-validation data only, then evaluates the locked test set
+  exactly once.
 - Gradient boosting is not guaranteed to beat Random Forest; on this
   cohort's held-out split it had the lowest test MSE of the three models
   compared.

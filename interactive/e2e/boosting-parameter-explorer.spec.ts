@@ -62,7 +62,7 @@ test.describe("boosting-parameter-explorer", () => {
     // boosting-parameter-explorer-data.ts and the "test set absent from
     // widget data" Python test), so this only re-checks the framing copy.
     const bodyText = await page.locator("#app").innerText();
-    expect(bodyText).toContain("development data only");
+    expect(bodyText).toContain("training-and-validation data only");
     expect(bodyText.toLowerCase()).toContain("test set remains unavailable");
 
     expect(failed, `unexpected network failures: ${failed.join(", ")}`).toHaveLength(0);

@@ -65,7 +65,7 @@ function mount(
   const sizesLine = document.createElement("p");
   sizesLine.className = "widget-stats";
   sizesLine.textContent =
-    `Training-and-validation development set: ${data.nFit} participants to fit, ` +
+    `Training-and-validation set: ${data.nFit} participants to fit, ` +
     `${data.nVal} to validate. The test set (${data.nTest} participants) stays hidden until you lock a choice. ` +
     `Lower MSE (mean squared error) is better on every panel below.`;
   container.appendChild(sizesLine);
