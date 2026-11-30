@@ -168,7 +168,11 @@ and deploy, reported next.
 Pushed commit `3b0048c` ("WP67 addendum: drop Exercise 8's
 feature-order-invariance question") to `main`. Deploy workflow run
 [46487444034](https://github.com/yoavmp/ml-neuro-tutorials/actions/runs/46487444034):
-`classify` selected the full gate; `build-and-deploy` completed **success**.
+`classify` selected the **prose** gate ("every touched exercise's generated
+notebooks and/or top-level page(s) differ only in wording" --
+`generate_exercise_08_notebook.py` and its four derived notebooks were the
+only non-WP-doc files touched, and the classifier determined the diff is
+markdown-cell-only); `build-and-deploy` completed **success** in 1m37s.
 `gh-pages` now points at `f5b5efb`, deploying `3b0048c`.
 
 Fetched the live site directly and confirmed:
