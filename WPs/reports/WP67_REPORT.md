@@ -141,6 +141,45 @@ recorded in this report only because it landed in the same commit.
 
 ## Push, deploy, and live verification
 
-<!-- Filled in after push: deploy run id, classifier gate selected, job
-conclusion, and direct verification of the live Exercise 6/7/8 pages and
-notebooks and the Exercise 4/7 widgets. -->
+Pushed commit `b8500c2` to `main`. Deploy workflow run
+[46472173908](https://github.com/yoavmp/ml-neuro-tutorials/actions/runs/46472173908):
+`classify` selected the full gate; `build-and-deploy` completed **success**
+(~55 minutes, dominated by "End-to-end test the combined book + JupyterLite
+build"). `gh-pages` now points at `1af22ac`, deploying `b8500c2`.
+
+Fetched the live site directly and confirmed:
+- `lite/files/exercise_06.ipynb`: `train-val` present, zero "development"
+  hits.
+- `lite/files/exercise_07.ipynb`: `n_train (train-val)` present.
+- `lite/files/exercise_08.ipynb`: `n_train (train-val)` present, and the
+  legitimate "continuous developmental pattern" sentence is intact.
+- `_static/widgets/configs/boosting_parameter_explorer.json`:
+  "training-and-validation data" present.
+- `_static/widgets/app/`'s live compiled bundle: both new labels
+  ("Training-and-validation data only", "Training-and-validation set")
+  present, zero "development" hits.
+
+This commit did not yet include the Exercise 8 question removal below (it
+was requested afterward); that change ships in a separate follow-up commit
+and deploy, reported next.
+
+## Follow-up push: Exercise 8 question removal
+
+Pushed commit `3b0048c` ("WP67 addendum: drop Exercise 8's
+feature-order-invariance question") to `main`. Deploy workflow run
+[46487444034](https://github.com/yoavmp/ml-neuro-tutorials/actions/runs/46487444034):
+`classify` selected the full gate; `build-and-deploy` completed **success**.
+`gh-pages` now points at `f5b5efb`, deploying `3b0048c`.
+
+Fetched the live site directly and confirmed:
+- `lite/files/exercise_08.ipynb`: the removed question's text ("invariant
+  to the order the original 360...") no longer appears; the legitimate
+  "continuous developmental pattern" sentence is still present and
+  unaffected.
+- `downloads/chapter_08/exercise_08_portable.ipynb`: same -- question text
+  gone.
+
+Both WP67 pushes are now live. Final state: zero split-meaning
+"development" wording anywhere in Exercises 1-12's live notebooks or
+widgets; the one legitimate "developmental" instance preserved; Exercise
+8's sixth take-away question removed.
