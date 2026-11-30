@@ -1456,8 +1456,6 @@ def _section_6_conclusion() -> list[dict]:
    for the same dataset?
 5. Why does fitting PCA outside a cross-validation loop leak information,
    even though PCA does not use the target?
-6. Why are PCA and K-means invariant to the order the original 360 features
-   are stored in, while a decision tree's chosen splits are not?
 """,
             "wp47-602-summary",
         ),

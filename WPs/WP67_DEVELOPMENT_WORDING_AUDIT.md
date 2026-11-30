@@ -154,6 +154,25 @@ be its own WP.
    leftover split-meaning "development" text and the legitimate Exercise 8
    "developmental pattern" sentence intact.
 
+## Addendum: drop Exercise 8's feature-order-invariance question
+
+The course author separately asked to remove Exercise 8's final "Questions
+to take away" item (`wp47-602-summary` markdown cell, item 6): "Why are PCA
+and K-means invariant to the order the original 360 features are stored in,
+while a decision tree's chosen splits are not?" Scope: delete that list item
+only (items 1-5 and the rest of the Section 6 "What Should We Remember?"
+cell, including its own in-prose mention of PCA's order-invariance, are
+unchanged) in `scripts/generate_exercise_08_notebook.py`, regenerate
+Exercise 8's four derived notebooks with `--write`, and confirm via the
+focused Exercise 8 checks (`generate_exercise_08_notebook.py --check`,
+`tests.test_exercise_08_lite_notebook`,
+`tests.test_exercise_08_reference_execution`,
+`tests.test_exercise_08_transition_page`, `tests.test_wp35_content_audit`)
+that nothing else regressed. This question removal is unrelated to the
+"development" wording audit itself -- it ships in the same WP67 commit
+because it arrived as a follow-up instruction in the same working session,
+not because the two are substantively connected.
+
 ## Required report
 
 Write `WPs/reports/WP67_REPORT.md` (overall result, the audit findings and

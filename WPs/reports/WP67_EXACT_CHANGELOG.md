@@ -147,6 +147,21 @@ neurodevelopmental/age sense, not a data partition).
 
 - `book/_static/widgets/app/` (picks up the two `.ts` label changes above)
 
+## Addendum: `scripts/generate_exercise_08_notebook.py` (unrelated follow-up, same commit)
+
+```diff
+@@ wp47-602-summary markdown cell -- "Questions to take away" @@
+ 5. Why does fitting PCA outside a cross-validation loop leak information,
+    even though PCA does not use the target?
+-6. Why are PCA and K-means invariant to the order the original 360 features
+-   are stored in, while a decision tree's chosen splits are not?
+```
+
+Regenerated (mechanical, via `--write`): `book/lite/files/exercise_08.ipynb`,
+`exercise_08_portable.ipynb`,
+`book/downloads/chapter_08/exercise_08_portable.ipynb`,
+`scripts/reference_notebooks/exercise_08_reference.ipynb`.
+
 ## Not changed (see WP67 spec, "Explicit scope exclusions")
 
 - `scripts/decision_tree_model_audit.py`, `scripts/gradient_boosting_model_audit.py`,

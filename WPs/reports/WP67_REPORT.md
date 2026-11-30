@@ -118,6 +118,27 @@ exercises' local browser suites intentionally not run)
     `validation-lock-test.spec.ts`: **22 passed** (17.2s) -- including the
     updated "training-and-validation data only" assertion.
 
+## Addendum: dropped Exercise 8's feature-order-invariance question
+
+Also removed, per a same-session follow-up instruction: item 6 of Exercise
+8's "Questions to take away" (`wp47-602-summary`), "Why are PCA and K-means
+invariant to the order the original 360 features are stored in, while a
+decision tree's chosen splits are not?" Changed only in
+`scripts/generate_exercise_08_notebook.py`; items 1-5 and the rest of the
+Section 6 conclusion cell (including its own, separate in-prose mention of
+PCA's order-invariance) are untouched. Regenerated Exercise 8's four derived
+notebooks via `--write` and confirmed the question text is gone from all
+four (`book/lite/files/exercise_08.ipynb`, `exercise_08_portable.ipynb`,
+`book/downloads/chapter_08/exercise_08_portable.ipynb`,
+`scripts/reference_notebooks/exercise_08_reference.ipynb`). Focused checks:
+`generate_exercise_08_notebook.py --check` ("up to date"); `python -m
+unittest tests.test_exercise_08_lite_notebook
+tests.test_exercise_08_reference_execution
+tests.test_exercise_08_transition_page -v` -- **55 tests, OK**;
+`tests.test_wp35_content_audit` -- **7 tests, OK** (both audit classes still
+pass). This change is unrelated to the "development" wording audit; it is
+recorded in this report only because it landed in the same commit.
+
 ## Push, deploy, and live verification
 
 <!-- Filled in after push: deploy run id, classifier gate selected, job
