@@ -583,7 +583,7 @@ for i in range(1, len(CATEGORIES)):
     ax.axhline(i - 0.5, color="black", linewidth=0.6)
 ax.set_yticks(range(len(CATEGORIES)))
 ax.set_yticklabels(CATEGORIES)
-ax.set_xlabel(f"ventral-temporal voxel (1 of {len(VOXEL_COLUMNS)})")
+ax.set_xlabel(f"Ventral-temporal voxel index (0–{len(VOXEL_COLUMNS) - 1}; {len(VOXEL_COLUMNS)} voxels total)")
 ax.set_title("Run 0: one response pattern per category")
 plt.colorbar(im, ax=ax, label="z-scored response", fraction=0.03, pad=0.02)
 plt.tight_layout()
