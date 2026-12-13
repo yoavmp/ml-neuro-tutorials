@@ -106,56 +106,49 @@ class ReferenceExecution(unittest.TestCase):
         matplotlib_warnings = [w for w in caught if "matplotlib" in str(w.category.__module__).lower() or "Fixed" in str(w.message)]
         self.assertEqual(matplotlib_warnings, [], [str(w.message) for w in matplotlib_warnings])
 
-    def test_pcr_pls_pc2_and_pls_labels_sit_in_a_fixed_corner_never_on_an_arrow(self):
-        # WP54: "PLS direction" used to be anchored at its own (w1-
-        # dependent, rotating) arrow tip -- which put the label on top of
-        # points/other arrows at some settings. Both "PC2 (fixed)" and
-        # "PLS direction" are now anchored at fixed axes-fraction positions
-        # in a dedicated corner, PLS directly below PC2 as the author
-        # requested. Verified live across all five checked weights and
-        # both component counts by actually re-running the widget and
+    def test_pc_selection_pc2_label_sits_in_a_fixed_corner_never_on_an_arrow(self):
+        # WP54 established this fixed-corner anchor for "PC2 (fixed)"
+        # (originally to also keep clear of a second, PLS-direction label);
+        # WP68 removed PLS and its arrow/label entirely, but keeps the same
+        # fixed-corner anchor and re-verifies it stays clear of the
+        # remaining arrows (PC1, PC2, true signal) at every control
+        # setting. Verified live across all five checked weights and both
+        # component-count selections by actually re-running the widget and
         # inspecting the real rendered Annotation/arrow objects -- not
         # merely by reading the generator's source.
         import matplotlib.pyplot as plt
 
-        w1_dd = self.ns["_pcrpls_w1_dd"]
-        n_dd = self.ns["_pcrpls_n_dd"]
-        render = self.ns["_pcrpls_render"]
+        w1_dd = self.ns["_pcexplore_w1_dd"]
+        n_dd = self.ns["_pcexplore_n_dd"]
+        render = self.ns["_pcexplore_render"]
 
         for w1 in (0.0, 0.25, 0.5, 0.9, 1.0):
-            for n_components in (1, 2):
+            for n_selected in (1, 2):
                 w1_dd.value = w1
-                n_dd.value = n_components
+                n_dd.value = n_selected
                 render()
                 fig = plt.gcf()
                 ax = fig.axes[0]
                 texts = {t.get_text(): t for t in ax.texts}
                 self.assertIn("PC2 (fixed)", texts)
-                self.assertIn("PLS direction", texts)
+                self.assertNotIn("PLS direction", texts)
                 pc2_text = texts["PC2 (fixed)"]
-                pls_text = texts["PLS direction"]
 
-                # Fixed, never-rotating axes-fraction anchors -- unaffected
-                # by w1 or component count.
+                # Fixed, never-rotating axes-fraction anchor -- unaffected
+                # by w1 or the selected component count.
                 self.assertEqual(pc2_text.xycoords, "axes fraction")
-                self.assertEqual(pls_text.xycoords, "axes fraction")
                 self.assertEqual(pc2_text.xy, (0.98, 0.09))
-                self.assertEqual(pls_text.xy, (0.98, 0.025))
-                # PLS sits directly below PC2: same x anchor, lower y.
-                self.assertEqual(pc2_text.xy[0], pls_text.xy[0])
-                self.assertLess(pls_text.xy[1], pc2_text.xy[1])
 
-                # Neither label's own rendered bounding box overlaps any of
-                # the four arrow patches (PC1, PC2, true signal, PLS).
+                # The label's own rendered bounding box does not overlap any
+                # arrow patch (PC1, PC2, true signal).
                 fig.canvas.draw()
                 renderer = fig.canvas.get_renderer()
-                for label_text in (pc2_text, pls_text):
-                    label_bbox = label_text.get_window_extent(renderer)
-                    for patch in ax.patches:
-                        self.assertFalse(
-                            label_bbox.overlaps(patch.get_window_extent(renderer)),
-                            f"{label_text.get_text()!r} overlaps an arrow at w1={w1}, n={n_components}",
-                        )
+                label_bbox = pc2_text.get_window_extent(renderer)
+                for patch in ax.patches:
+                    self.assertFalse(
+                        label_bbox.overlaps(patch.get_window_extent(renderer)),
+                        f"{pc2_text.get_text()!r} overlaps an arrow at w1={w1}, n={n_selected}",
+                    )
                 plt.close(fig)
 
     def test_participant_and_predictor_counts(self):
@@ -176,23 +169,6 @@ class ReferenceExecution(unittest.TestCase):
         # monotonically improving across this grid, as directly verified
         ordered = [by_n[n] for n in sorted(by_n)]
         self.assertTrue(all(a >= b - 1e-6 for a, b in zip(ordered, ordered[1:])))
-
-    def test_pls_results_match_directly_verified_numbers_and_peak_at_5(self):
-        by_n = {r["n_components"]: r["val_mse"] for r in self.ns["pls_results"]}
-        r2_by_n = {r["n_components"]: r["val_r2"] for r in self.ns["pls_results"]}
-        expected_mse = {2: 39.935, 5: 29.658, 10: 38.797, 20: 48.906, 50: 49.555}
-        expected_r2 = {2: 0.572, 5: 0.682, 10: 0.584, 20: 0.476, 50: 0.469}
-        for n, exp in expected_mse.items():
-            self.assertAlmostEqual(by_n[n], exp, delta=0.05)
-        for n, exp in expected_r2.items():
-            self.assertAlmostEqual(r2_by_n[n], exp, delta=0.01)
-        self.assertEqual(min(by_n, key=by_n.get), 5)
-
-    def test_pls_beats_pcr_at_low_component_counts_but_not_at_pcrs_own_best(self):
-        pcr_by_n = {r["n_components"]: r["val_mse"] for r in self.ns["pcr_results"]}
-        pls_by_n = {r["n_components"]: r["val_mse"] for r in self.ns["pls_results"]}
-        self.assertLess(pls_by_n[5], pcr_by_n[5])
-        self.assertGreater(min(pls_by_n.values()), min(pcr_by_n.values()) - 0.2)
 
     def test_svr_subset_results_match_directly_verified_numbers(self):
         results = {(r["kernel"], r["C"]): r["val_mse"] for r in self.ns["svr_results"]}
@@ -241,7 +217,7 @@ class ReferenceExecution(unittest.TestCase):
         comparison_df = self.ns["comparison_df"]
         self.assertIn("val_r2", comparison_df.columns)
         self.assertTrue(comparison_df["val_r2"].notna().all())
-        self.assertEqual(len(comparison_df), 5)  # PCR, PLS, Ridge, KernelRidge, SVR benchmark
+        self.assertEqual(len(comparison_df), 4)  # PCR, Ridge, KernelRidge, SVR benchmark
 
     def test_single_split_never_reused_as_a_second_locked_test_set(self):
         # WP51 "Load and split": exactly one split, reused throughout --
@@ -356,7 +332,6 @@ class StudentTemplateNoCascade(unittest.TestCase):
         nb = nbformat.read(STUDENT_PATH, as_version=4)
         for check_id in (
             "wp51-205-pcr-check",
-            "wp51-305-pls-check",
             "wp51-412-svr-check",
             "wp51-506-kernelridge-check",
         ):
@@ -375,16 +350,15 @@ class StudentTemplateNoCascade(unittest.TestCase):
         self.assertEqual(len(self.ns["X_val"]), 251)
 
     def test_comparison_table_reports_missing_results_without_raising(self):
-        # pcr_results/pls_results/svr_results are pre-declared as empty
-        # lists by the starter cells themselves (WP52 item 2's required
-        # shape); ridge_result/kernel_ridge_result have no such
-        # pre-declaration and are genuinely absent until the blank runs.
+        # pcr_results/svr_results are pre-declared as empty lists by the
+        # starter cells themselves (WP52 item 2's required shape);
+        # ridge_result/kernel_ridge_result have no such pre-declaration and
+        # are genuinely absent until the blank runs.
         self.assertEqual(self.ns.get("pcr_results"), [])
-        self.assertEqual(self.ns.get("pls_results"), [])
         self.assertNotIn("ridge_result", self.ns)
         self.assertNotIn("kernel_ridge_result", self.ns)
         self.assertIn("_missing", self.ns)
-        self.assertGreaterEqual(len(self.ns["_missing"]), 4)
+        self.assertGreaterEqual(len(self.ns["_missing"]), 3)
         # The instructor SVR benchmark is never "missing" -- it does not
         # depend on any student blank.
         self.assertIn("comparison_df", self.ns)
