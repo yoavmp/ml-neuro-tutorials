@@ -260,8 +260,62 @@ CI's serialized setting) against it in real headless Chromium:
 
 ## Push, deploy, and live verification
 
-(Filled in after push — see below.)
+- Branch `feature/wp68-exercise9-remove-pls-redesign-pcr` merged into
+  `main` with a merge commit (`--no-ff`), then pushed.
+- GitHub Actions deploy workflow run
+  [`49098208862`](https://github.com/yoavmp/ml-neuro-tutorials/actions/runs/49098208862):
+  `classify` selected the **exercise** gate (`affected exercise IDs: [9]`,
+  `reason: exercise(s) 9 have a non-prose change (code, metadata, outputs,
+  or structure)` — this WP's cell-count change, `55 -> 47`, correctly
+  escalated past the cheaper prose-only gate); `build-and-deploy`
+  **succeeded** — every required step green, including "Run change-aware
+  pretest checks (prose/exercise gate only)", "Build Jupyter Book", "Fail
+  on notebook execution errors", "Build JupyterLite (Exercises 1-9)", "Run
+  change-aware browser + route smoke checks (prose/exercise gate only)"
+  (the exercise-scoped Playwright run, covering
+  `exercise-09-lite.spec.ts`), and "Publish website". The full-gate-only
+  steps (project-wide Python suite, full combined-book Playwright suite,
+  portable-notebook execution, frontend unit tests/build) were correctly
+  skipped for this narrower gate, per `.github/workflows/deploy.yml`'s own
+  classification — matching this WP's own scope (Exercise 9 only, no
+  shared file touched).
+- Deployed `gh-pages` commit: `46196525a7fb1a693bb2ac2e2a3555edfa21e4ca`
+  (`deploy: f08bf2e964b9ff587348a90c2630544830a24ec0`), confirmed via `git
+  fetch origin gh-pages && git log origin/gh-pages -1` — matches the
+  pushed merge commit exactly.
+- Fetched the live notebook directly
+  (`https://yoavmp.github.io/ml-neuro-tutorials/lite/files/exercise_09.ipynb`)
+  and diffed it byte-for-byte against the locally committed
+  `book/lite/files/exercise_09.ipynb`: **identical**. Case-insensitive
+  search on the fetched file for "pls": **zero** occurrences. Parsed the
+  fetched JSON directly and confirmed every section header reads `## 1.
+  Load the ABIDE-II Data and Make One Split`, `## 2. Principal Component
+  Regression (PCR)`, `## 3. Support Vector Machines and SVR`, `## 4.
+  Kernels Beyond SVM`, `## 5. Compare and Reflect` — the renumbered
+  sequence, live.
+- Live browser verification (headless Chromium via `playwright-core`,
+  driven from the terminal against the live URL
+  `https://yoavmp.github.io/ml-neuro-tutorials/lite/notebooks/index.html?path=exercise_09.ipynb`):
+  "Run All Cells" on the live, untouched template completed with **zero**
+  `.jp-mod-error` cells. Scrolling through the full windowed notebook and
+  collecting rendered text confirmed: the redesigned activity's live
+  summary line appears (`"components selected=1"`, `"PCR(1) val MSE"`),
+  its `"Components to keep:"` control label renders, the new
+  `q-pc-selection` question's prompt text appears
+  (`"PCR's first principal component is chosen to explain the most"`), and
+  a whole-page case-insensitive search for the word "pls" found **zero**
+  matches anywhere in the rendered notebook. This is the direct live
+  confirmation that the redesigned activity and question actually render
+  and run correctly in production, corroborated by (not a substitute for)
+  the deploy run's own green "Run change-aware browser + route smoke
+  checks" step, which exercised `exercise-09-lite.spec.ts` against this
+  exact built artifact before it was published, and by this WP's own local
+  4/4 pass of the identical spec before pushing.
 
 ## Deployed SHA
 
-(Filled in after push — see below.)
+`f08bf2e964b9ff587348a90c2630544830a24ec0` (gh-pages:
+`46196525a7fb1a693bb2ac2e2a3555edfa21e4ca`).
+
+Live notebook:
+`https://yoavmp.github.io/ml-neuro-tutorials/lite/notebooks/index.html?path=exercise_09.ipynb`
