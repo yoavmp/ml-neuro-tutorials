@@ -38,13 +38,12 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 BLANK_TAGS = {
     "wp51-activity-pcr",
-    "wp51-activity-pls",
     "wp51-activity-svr",
     "wp51-activity-kernelridge",
 }
 
 SINGLE_CHOICE_QUESTION_IDS = {
-    "q-pcr-vs-pls",
+    "q-pc-selection",
     "q-leakage",
     "q-train-vs-val",
     "q-exact-vs-approx",
@@ -183,7 +182,7 @@ class StudentTemplateStructure(unittest.TestCase):
 
     def test_your_code_here_tasks_exist(self):
         tagged = [c for c in self.cells if "YOUR CODE HERE" in _src(c)]
-        self.assertEqual(len(tagged), 4)
+        self.assertEqual(len(tagged), 3)
         seen_tags = {t for c in self.cells for t in c.get("metadata", {}).get("tags", [])}
         self.assertEqual(BLANK_TAGS, BLANK_TAGS & seen_tags)
 
@@ -238,9 +237,6 @@ class StudentTemplateStructure(unittest.TestCase):
         pcr_instructions = next(c for c in self.cells if c.get("id") == "wp51-203-instructions")
         self.assertIn("pcr_results", _src(pcr_instructions))
 
-        pls_instructions = next(c for c in self.cells if c.get("id") == "wp51-303-instructions")
-        self.assertIn("pls_results", _src(pls_instructions))
-
         svr_instructions = next(c for c in self.cells if c.get("id") == "wp51-410-instructions")
         self.assertIn("svr_results", _src(svr_instructions))
 
@@ -249,12 +245,11 @@ class StudentTemplateStructure(unittest.TestCase):
             self.assertIn(name, _src(kr_instructions))
         self.assertNotIn("| Model | Kernel relationship |", _src(kr_instructions))
 
-    def test_pcr_and_pls_schemas_include_r2(self):
-        # WP52 item 13: PCR/PLS rows need val_r2, not just val_mse.
+    def test_pcr_schema_includes_r2(self):
+        # WP52 item 13 (PLS removed by WP68): the PCR row needs val_r2, not
+        # just val_mse.
         pcr_instructions = next(c for c in self.cells if c.get("id") == "wp51-203-instructions")
         self.assertIn("val_r2", _src(pcr_instructions))
-        pls_instructions = next(c for c in self.cells if c.get("id") == "wp51-303-instructions")
-        self.assertIn("val_r2", _src(pls_instructions))
 
     # -- checked questions: visibility and shuffle (WP52 items 5, 6) ------
 
@@ -329,49 +324,47 @@ class StudentTemplateStructure(unittest.TestCase):
         self.assertNotIn("configs/pcr_pls_explore.json", self.code + self.md)
         self.assertNotIn("configs/svm_explorer.json", self.code + self.md)
 
-    def test_pcr_pls_activity_is_notebook_native_and_synthetic(self):
-        cell = next(c for c in self.cells if c.get("id") == "wp51-310-widget")
+    def test_pc_selection_activity_is_notebook_native_and_synthetic(self):
+        cell = next(c for c in self.cells if c.get("id") == "wp51-210-widget")
         source = _src(cell)
         self.assertIn("widgets.Dropdown", source)
-        self.assertIn("_pcrpls_make_data", source)
+        self.assertIn("_pcexplore_make_data", source)
         self.assertNotIn("abide", source.lower())
 
-    def test_pcr_pls_widget_recolors_by_target_and_fixes_mse_ylim(self):
-        # WP52 item 4.
-        cell = next(c for c in self.cells if c.get("id") == "wp51-310-widget")
+    def test_pc_selection_widget_recolors_by_target_and_fixes_mse_ylim(self):
+        # WP68: redesigned from "PCR or PLS?" to a PCR-only component-count
+        # comparison; same recoloring/fixed-ylim mechanism as before.
+        cell = next(c for c in self.cells if c.get("id") == "wp51-210-widget")
         source = _src(cell)
         self.assertIn("c=y2[train_idx]", source)  # recolored by the generated target
         self.assertIn("signal_dir", source)  # rotating true-signal arrow
-        self.assertIn("pls_dir", source)  # PLS's own learned direction
-        self.assertIn("set_ylim(0, _PCRPLS_MSE_YLIM)", source)
-        self.assertIn("_pcrpls_global_max_mse", source)  # computed from the global max
+        self.assertIn("set_ylim(0, _PCEXPLORE_MSE_YLIM)", source)
+        self.assertIn("_pcexplore_global_max_mse", source)  # computed from the global max
+        self.assertIn("n == n_selected", source)  # highlights the selected component count
 
-    def test_pcr_pls_legend_and_annotations_do_not_collide_with_the_colorbar(self):
-        # WP53: the legend used to sit at loc="lower right", directly
-        # against the colorbar occupying the right edge of this axes, and
-        # the fixed-radius direction annotations could extend into it too.
-        # Moved the legend away (upper-left) and widened the data margins
-        # so annotation text stays comfortably inside the view.
-        cell = next(c for c in self.cells if c.get("id") == "wp51-310-widget")
+    def test_pc_selection_legend_and_annotations_do_not_collide_with_the_colorbar(self):
+        # WP53 established this fix for the PCR-vs-PLS activity; WP68 keeps
+        # it for the redesigned PCR-only activity. The legend used to sit at
+        # loc="lower right", directly against the colorbar occupying the
+        # right edge of this axes, and the fixed-radius direction
+        # annotations could extend into it too.
+        cell = next(c for c in self.cells if c.get("id") == "wp51-210-widget")
         source = _src(cell)
         self.assertIn('axes[0].legend(fontsize=7, loc="upper left")', source)
         self.assertIn("axes[0].margins(0.3)", source)
         self.assertNotIn('loc="lower right"', source)
 
-    def test_pcr_pls_direction_label_is_fixed_below_pc2_not_tied_to_its_own_arrow(self):
-        # WP54: "PLS direction" used to be anchored to its own rotating
-        # arrow tip (1.2 * pls_dir) -- at some weight settings that put the
-        # label on top of points or other arrows. Both "PC2 (fixed)" and
-        # "PLS direction" are now anchored at fixed axes-fraction positions
-        # in a dedicated corner, PLS directly below PC2, independent of w1.
-        cell = next(c for c in self.cells if c.get("id") == "wp51-310-widget")
+    def test_pc_selection_pc2_label_is_in_a_fixed_corner_not_tied_to_its_own_arrow(self):
+        # WP54 established this fix (originally to avoid colliding with a
+        # second, PLS-direction label); WP68 keeps the same fixed-corner
+        # anchor for "PC2 (fixed)" even though the PLS label is gone.
+        cell = next(c for c in self.cells if c.get("id") == "wp51-210-widget")
         source = _src(cell)
         self.assertIn('axes[0].annotate("PC2 (fixed)", (0.98, 0.09), xycoords="axes fraction"', source)
-        self.assertIn('axes[0].annotate("PLS direction", (0.98, 0.025), xycoords="axes fraction"', source)
-        self.assertNotIn("1.2 * pls_dir", source)
-        self.assertNotIn("xytext=(-62, -12)", source)
+        self.assertNotIn("pls_dir", source)
+        self.assertNotIn("PLS direction", source)
 
-    def test_pcr_pls_note_no_longer_claims_clearly_labeled_above(self):
+    def test_pc_selection_note_no_longer_claims_clearly_labeled_above(self):
         # WP53: "clearly labeled above" removed from the synthetic-data
         # disclaimer (the activity's own markdown no longer makes that
         # claim about itself).

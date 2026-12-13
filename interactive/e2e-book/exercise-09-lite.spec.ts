@@ -118,10 +118,10 @@ async function answerSingleChoice(page: Page, promptAnchor: string, optionText: 
   return q;
 }
 
-const PCR_VS_PLS_PROMPT = "Both PCR and PLS build a small number of components";
-const PCR_VS_PLS_CORRECT =
-  "PCR's components are chosen using X alone; PLS's components use the relationship between X and y";
-const LEAKAGE_PROMPT = "Why must StandardScaler and PCA (or PLSRegression) be fit only on";
+const PC_SELECTION_PROMPT = "PCR's first principal component is chosen to explain the most";
+const PC_SELECTION_CORRECT =
+  "A component is chosen using only the predictors' own variance, so a high-variance component can carry little predictive signal";
+const LEAKAGE_PROMPT = "Why must StandardScaler and PCA be fit only on";
 const LEAKAGE_CORRECT = "Fitting them on the full dataset lets information from the validation rows leak";
 const TRAIN_VS_VAL_PROMPT = "In the SVM boundary activity, one setting reaches very high";
 const TRAIN_VS_VAL_CORRECT = "A boundary that fits the training data extremely closely is not guaranteed to generalize";
@@ -150,7 +150,6 @@ test.describe("Exercise 9 — JupyterLite notebook, untouched template", () => {
 
     for (const anchor of [
       "define pcr_results above first",
-      "define pls_results above first",
       "define svr_results above first",
       "define ridge_result, kernel_ridge_result above first",
     ]) {
@@ -163,7 +162,7 @@ test.describe("Exercise 9 — JupyterLite notebook, untouched template", () => {
     await expect(page.locator("body")).toContainText("weight on PC1=0.25");
     await expect(page.locator("body")).toContainText("dataset=nonlinear");
 
-    // Section 6's instructor SVR benchmark always shows, regardless of
+    // Section 5's instructor SVR benchmark always shows, regardless of
     // which blanks are complete (WP52 item 13).
     await expect(page.locator("body")).toContainText("SVR (instructor reference, full training data)");
   });
@@ -188,7 +187,7 @@ test.describe("Exercise 9 — JupyterLite notebook, untouched template", () => {
     // needs a second execution pass once the first has already rendered
     // every widget.
     await runAllCells(page);
-    for (const anchor of ["_pcrpls_w1_dd = widgets.Dropdown", "_svm_dataset_dd = widgets.Dropdown"]) {
+    for (const anchor of ["_pcexplore_w1_dd = widgets.Dropdown", "_svm_dataset_dd = widgets.Dropdown"]) {
       const cell = await scrollToVisibleFine(page, anchor);
       const labels = cell.locator(".widget-controls-row .widget-label");
       const count = await labels.count();
@@ -231,7 +230,7 @@ test.describe("Exercise 9 — JupyterLite notebook, untouched template", () => {
 });
 
 test.describe("Exercise 9 — JupyterLite notebook, teacher-completed path", () => {
-  test("filling in all four blanks reproduces the established results, both widgets respond live, every checked question grades correctly after shuffling, and download contains the edits", async ({
+  test("filling in all three blanks reproduces the established results, both widgets respond live, every checked question grades correctly after shuffling, and download contains the edits", async ({
     page,
   }) => {
     test.setTimeout(600_000);
@@ -261,56 +260,38 @@ test.describe("Exercise 9 — JupyterLite notebook, teacher-completed path", () 
     let check = await scrollToVisible(page, "Looks good: your PCR validation MSE/R2");
     await expect(check.locator(".jp-OutputArea-output").last()).toContainText("Looks good");
 
-    await fillBlank(
-      page,
-      "PLS_COMPONENT_GRID = [2, 5, 10, 20, 50]",
-      "PLS_COMPONENT_GRID = [2, 5, 10, 20, 50]\n" +
-        "pls_results = []\n" +
-        "from sklearn.cross_decomposition import PLSRegression\n" +
-        "for n in PLS_COMPONENT_GRID:\n" +
-        "    pipe = Pipeline([('scale', StandardScaler()), ('model', PLSRegression(n_components=n, scale=False))])\n" +
-        "    pipe.fit(X_train, y_train)\n" +
-        "    pred = pipe.predict(X_val).ravel()\n" +
-        "    pls_results.append({'n_components': n, 'val_mse': float(mean_squared_error(y_val, pred)), 'val_r2': float(r2_score(y_val, pred))})\n" +
-        "print(pls_results)",
-    );
-    await page.waitForTimeout(3_000);
-    await runCell(page, "EXPECTED_PLS_MSE = ");
-    check = await scrollToVisible(page, "Looks good: your PLS validation MSE/R2");
-    await expect(check.locator(".jp-OutputArea-output").last()).toContainText("Looks good");
-
-    // Re-run the PCR/PLS widget now that both blanks are complete, then
-    // confirm changing BOTH controls visibly updates the live summary and
-    // that the label fix (item 3) still produces full-text, non-overlapping
-    // labels at desktop width.
-    const PCRPLS_ANCHOR = "_pcrpls_w1_dd = widgets.Dropdown";
-    await runCellReturning(page, PCRPLS_ANCHOR);
+    // Re-run the "how many components" widget now that the PCR blank is
+    // complete, then confirm changing BOTH controls visibly updates the
+    // live summary and that the label fix (item 3) still produces
+    // full-text, non-overlapping labels at desktop width.
+    const PCEXPLORE_ANCHOR = "_pcexplore_w1_dd = widgets.Dropdown";
+    await runCellReturning(page, PCEXPLORE_ANCHOR);
     await page.waitForTimeout(1_000);
-    await expect(page.locator("body")).toContainText("weight on PC1=0.25  components=1", { timeout: 5_000 });
+    await expect(page.locator("body")).toContainText("weight on PC1=0.25  components selected=1", { timeout: 5_000 });
     // Shift+Enter advances JupyterLab's active cell and can scroll the
     // widget back out of the windowed notebook's rendered range -- re-find
     // it (scrolling back into view if needed) immediately before each
     // interaction, rather than reusing a locator across time/scroll changes.
-    let widgetCell = await scrollToVisible(page, PCRPLS_ANCHOR);
+    let widgetCell = await scrollToVisible(page, PCEXPLORE_ANCHOR);
     await widgetCell.locator("select").nth(0).selectOption({ label: "0.9" }, { timeout: 15_000 });
     await page.waitForTimeout(1_000);
     await expect(page.locator("body")).toContainText("weight on PC1=0.90", { timeout: 5_000 });
-    widgetCell = await scrollToVisible(page, PCRPLS_ANCHOR);
-    await widgetCell.locator("select").nth(1).selectOption({ index: 1 }, { timeout: 15_000 }); // Components -> 2
+    widgetCell = await scrollToVisible(page, PCEXPLORE_ANCHOR);
+    await widgetCell.locator("select").nth(1).selectOption({ index: 1 }, { timeout: 15_000 }); // Components to keep -> 2
     await page.waitForTimeout(1_000);
-    await expect(page.locator("body")).toContainText("components=2", { timeout: 5_000 });
+    await expect(page.locator("body")).toContainText("components selected=2", { timeout: 5_000 });
 
-    // WP53: the legend and direction annotations used to overlap this
-    // same figure's own colorbar at the right edge -- weight on PC1=0.9
-    // (just exercised above) is exactly the setting where the true-signal/
-    // PLS-direction arrows swing closest to the colorbar. The rendered
-    // image itself can't be asserted on by text, but a real image must be
-    // present and the page must not have been pushed into horizontal
-    // overflow by it.
-    const pcrplsImg = widgetCell.locator("img").last();
-    await expect(pcrplsImg).toBeVisible({ timeout: 5_000 });
-    const pcrplsWidth = await pcrplsImg.evaluate((el: HTMLImageElement) => el.naturalWidth);
-    expect(pcrplsWidth).toBeGreaterThan(400);
+    // WP53 established this fix (originally for a PLS-direction arrow
+    // swinging close to the colorbar at this same weight); WP68 removed
+    // PLS but keeps re-verifying the legend/annotations never collide with
+    // the colorbar at weight on PC1=0.9 (just exercised above). The
+    // rendered image itself can't be asserted on by text, but a real image
+    // must be present and the page must not have been pushed into
+    // horizontal overflow by it.
+    const pcexploreImg = widgetCell.locator("img").last();
+    await expect(pcexploreImg).toBeVisible({ timeout: 5_000 });
+    const pcexploreWidth = await pcexploreImg.evaluate((el: HTMLImageElement) => el.naturalWidth);
+    expect(pcexploreWidth).toBeGreaterThan(400);
     const pageOverflow = await page.evaluate(
       () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
     );
@@ -374,7 +355,7 @@ test.describe("Exercise 9 — JupyterLite notebook, teacher-completed path", () 
     await page.waitForTimeout(1_000);
     await expect(page.locator("body")).toContainText("dataset=linear", { timeout: 5_000 });
 
-    // Section 6's own cell does not re-run just because an earlier cell
+    // Section 5's own cell does not re-run just because an earlier cell
     // changed (no notebook cascades) -- re-run it now that every blank is
     // complete, so its table picks up all four results.
     await runCell(page, "SVR_BENCHMARK = ");
@@ -386,12 +367,12 @@ test.describe("Exercise 9 — JupyterLite notebook, teacher-completed path", () 
     const compareCell = await scrollToVisible(page, "KernelRidge (RBF, full training data)", ".jp-OutputArea-output");
     await expect(compareCell).toContainText("KernelRidge (RBF, full training data)");
     await expect(compareCell).toContainText("SVR (instructor reference, full training data)");
-    await expect(page.locator("body")).toContainText("Your own SVR activity (Section 4, 300-row training subset)");
+    await expect(page.locator("body")).toContainText("Your own SVR activity (Section 3, 300-row training subset)");
 
     // Every checked question: correct feedback, selected by option TEXT
     // (never position -- WP52 item 6 shuffles every question).
     for (const [prompt, correct] of [
-      [PCR_VS_PLS_PROMPT, PCR_VS_PLS_CORRECT],
+      [PC_SELECTION_PROMPT, PC_SELECTION_CORRECT],
       [LEAKAGE_PROMPT, LEAKAGE_CORRECT],
       [TRAIN_VS_VAL_PROMPT, TRAIN_VS_VAL_CORRECT],
       [EXACT_VS_APPROX_PROMPT, EXACT_VS_APPROX_CORRECT],

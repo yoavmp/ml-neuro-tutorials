@@ -24,6 +24,19 @@ the product this WP replaces. Wiring this generator's outputs into the live
 site is deliberately deferred to a later, explicitly authorized deployment
 WP (see WPs/WP51_ACTIVE_EXERCISE_09_LOCAL.md's own boundary).
 
+**WP68 update:** the course decided not to teach PLS. It is removed
+entirely from this notebook: the former Section 3 (PLS task, hidden check,
+and the combined PCR-vs-PLS comparison figure/activity/question) is gone;
+Section 2 (PCR) keeps its own task/check/figure exactly as before (already
+PCR-only, never PCR-vs-PLS, so nothing there needed to change) and now also
+hosts a redesigned activity and question, both PCR-only ("How many
+principal components should we keep?"); the former Sections 4/5/6
+(SVM/SVR, kernels beyond SVM, compare-and-reflect) are renumbered to 3/4/5
+in every heading and cross-reference, with cell ids left unchanged (an
+established convention in this generator since WP52-54). See
+WPs/WP68_EXERCISE_09_REMOVE_PLS_REDESIGN_PCR.md and
+WPs/reports/WP68_REPORT.md for the full rationale and verification.
+
 Content: unlike Exercise 8, this is a near-total rewrite of the lesson, not
 a migration of the same material -- the old Exercise 9 taught PCR/PLS and
 SVM/kernels almost entirely through prose, two embedded standalone-app
@@ -31,16 +44,12 @@ iframes, and an embedded *historical* five-model nested-cross-validation
 summary (computed previously, outside this notebook). This version teaches
 the same material through a single reproducible ABIDE-II train/validation
 split (reused throughout, never recombined into a second "test" layer),
-five required student tasks (PCR, PLS, SVR, Ridge, KernelRidge) plus one
-optional RBFSampler/Lasso challenge, two native ipywidgets activities (a
-PCR-vs-PLS explorer on a small synthetic 2-D dataset, and an SVM
-decision-boundary explorer on a small synthetic 2-D classification
-dataset), and six checked conceptual questions. The old embedded nested-CV
-summary is demoted to one clearly labeled, collapsed, non-graded
-``<details>`` historical reference (its own dataset/split/procedure named
-explicitly) -- its numbers are never copied into this notebook's own
-conclusions, and nested cross-validation itself is not re-taught or re-run
-here (Exercise 3's job).
+required student tasks (PCR, SVR, Ridge, KernelRidge), native ipywidgets
+activities (a PCR component-count explorer on a small synthetic 2-D
+dataset, and an SVM decision-boundary explorer on a small synthetic 2-D
+classification dataset), and checked conceptual questions. The old embedded
+nested-CV summary is not part of this notebook -- nested cross-validation
+itself is not re-taught or re-run here (Exercise 3's job).
 
 Data: reuses the exact same same-origin export Exercises 2, 4, 5, 6, 7, and
 8 already ship, book/lite/files/data/abide_age_brain.csv (360 fsCT_
@@ -59,13 +68,6 @@ reasoning and every verification command. Headline results, this split:
   PCR (StandardScaler -> PCA -> LinearRegression), n_components in
     [2, 5, 10, 20, 50]: validation MSE = 51.138 / 44.488 / 34.808 / 31.943 /
     29.610 -- monotonically improving across this grid.
-  PLS (StandardScaler -> PLSRegression(scale=False)), same grid:
-    validation MSE = 39.935 / 29.658 / 38.797 / 48.906 / 49.555 -- best at
-    n_components=5, then *worse* with more components (overfits the
-    train/validation split actually used here). PLS's 5-component best
-    (29.658) is close to, but not quite as good as, PCR's 50-component best
-    (29.610) -- a genuine near-tie at very different component counts, not
-    a universal ranking.
   SVR, on a fixed random 300-row subset of the 753-row training partition
     (SUBSET_SEED=0; kept small so RBF/linear SVR stay responsive in
     Pyodide -- see the module's own note on this below): linear C=1/C=10
@@ -158,11 +160,9 @@ KERNELSPEC = {
 SPLIT_TEST_SIZE = 0.25
 SPLIT_RANDOM_STATE = 42
 
-PCR_PLS_COMPONENT_GRID = [2, 5, 10, 20, 50]
+PCR_COMPONENT_GRID = [2, 5, 10, 20, 50]
 EXPECTED_PCR_MSE = {2: 51.138, 5: 44.488, 10: 34.808, 20: 31.943, 50: 29.610}
 EXPECTED_PCR_R2 = {2: 0.452, 5: 0.523, 10: 0.627, 20: 0.658, 50: 0.683}
-EXPECTED_PLS_MSE = {2: 39.935, 5: 29.658, 10: 38.797, 20: 48.906, 50: 49.555}
-EXPECTED_PLS_R2 = {2: 0.572, 5: 0.682, 10: 0.584, 20: 0.476, 50: 0.469}
 MSE_TOLERANCE = 6.0  # generous: absorbs reasonable implementation differences
 
 SVR_SUBSET_N = 300
@@ -440,31 +440,33 @@ def make_multi_choice_question(prompt, statements, correct_indices, feedback_cor
 # wall-clock time or call order), but different across questions, so correct
 # answers no longer land on the same position every time.
 _QUESTIONS = {
-    "q-pcr-vs-pls": dict(
+    "q-pc-selection": dict(
         type="single",
         shuffle_seed=1,
         prompt=(
-            "Both PCR and PLS build a small number of components from many "
-            "correlated predictors. What is the key difference in how their "
-            "components are built, and when might that matter?"
+            "PCR's first principal component is chosen to explain the most "
+            "variance among the predictors, with no reference to the "
+            "target. Why can retaining more of that explained predictor "
+            "variance fail to improve -- or even worsen -- validation "
+            "performance?"
         ),
         options=[
-            "PCR's components are chosen using X alone; PLS's components use the relationship between X and y, so PLS can prioritize a lower-variance direction that still predicts well, while PCR might discard it.",
-            "There is no real difference -- both choose components identically, so one will always score at least as well as the other on any dataset.",
-            "PLS also ignores y, but simply retains more components than PCR by default, which is why it sometimes scores differently.",
+            "A component is chosen using only the predictors' own variance, so a high-variance component can carry little predictive signal, while a lower-variance component the model would otherwise discard can carry most of it.",
+            "It cannot happen: a component that explains more variance in the predictors is mathematically guaranteed to explain at least as much variance in the target.",
+            "Retaining more components can only ever change training performance, never validation performance, since PCA is fit on the training predictors alone.",
         ],
         correct_index=0,
-        feedback_correct="Correct: PCR's components summarize variance in X only; PLS's components are built using X and y together, so PLS can keep a direction PCR would discard.",
+        feedback_correct="Correct: PCA ranks components by variance in X alone, with no reference to y, so a component's rank by explained variance says nothing guaranteed about how useful it is for predicting the target.",
     ),
     "q-leakage": dict(
         type="single",
         shuffle_seed=6,
         prompt=(
-            "Why must StandardScaler and PCA (or PLSRegression) be fit only on "
-            "X_train, never on the full X before the train/validation split?"
+            "Why must StandardScaler and PCA be fit only on X_train, never "
+            "on the full X before the train/validation split?"
         ),
         options=[
-            "Fitting them on the full dataset lets information from the validation rows leak into preprocessing, making the validation score optimistic -- even though PCA/PLS never look at the validation target directly.",
+            "Fitting them on the full dataset lets information from the validation rows leak into preprocessing, making the validation score optimistic -- even though PCA never looks at the validation target directly.",
             "It doesn't actually matter, as long as the final model is only scored on X_val once.",
             "Fitting on the full dataset is required for PCA to work correctly; fitting on X_train alone would produce invalid components.",
         ],
@@ -584,8 +586,9 @@ might not be a straight line?
 
 In this notebook you will:
 
-1. compare principal component regression (PCR) and partial least squares
-   (PLS) on the same ABIDE-II age-prediction task;
+1. fit principal component regression (PCR) on the same ABIDE-II
+   age-prediction task, and explore how the number of retained components
+   changes what the model can predict;
 2. explore how a support vector machine's boundary depends on its kernel,
    `C`, and `gamma`, then build SVR pipelines for the same age-prediction
    task;
@@ -616,11 +619,11 @@ def _section_1_load_and_split() -> list[dict]:
             """
 🟦 **RUN FIRST** · Load the data and make the train/validation split
 
-Every method compared in this notebook -- PCR, PLS, SVR, Ridge, and
+Every method compared in this notebook -- PCR, SVR, Ridge, and
 KernelRidge -- is trained and validated on **exactly the same rows**: one
 train/validation split of the familiar 1,004-participant, 360-predictor
 ABIDE-II age-prediction table. Reusing the same rows throughout is what
-makes the final comparison in Section 6 meaningful: every method's
+makes the final comparison in Section 5 meaningful: every method's
 validation score is a number about the same held-out participants, not an
 artifact of a different, friendlier split.
 """,
@@ -657,7 +660,7 @@ print(f"X_train: {X_train.shape}   X_val: {X_val.shape}")
 
 
 def _section_2_pcr() -> list[dict]:
-    grid_literal = repr(PCR_PLS_COMPONENT_GRID)
+    grid_literal = repr(PCR_COMPONENT_GRID)
     expected_literal = repr(EXPECTED_PCR_MSE)
     return [
         md("## 2. Principal Component Regression (PCR)", "wp51-201-header"),
@@ -805,223 +808,62 @@ show_question("q-leakage")
 """,
             "wp51-208-q-leakage",
         ),
-    ]
-
-
-def _section_3_pls() -> list[dict]:
-    grid_literal = repr(PCR_PLS_COMPONENT_GRID)
-    expected_literal = repr(EXPECTED_PLS_MSE)
-    return [
-        md("## 3. Partial Least Squares (PLS)", "wp51-301-header"),
         md(
             """
-PCR's components summarize variance in `X` alone. **PLS** builds its
-components differently: using the relationship between `X` and `y`. As a
-result, PLS can keep a direction that explains comparatively little
-variance in `X` but relates strongly to `y` -- exactly the kind of
-direction PCR risks discarding. Because PLS's components are built using
-the target, the *entire* PLS fit (not just a final linear step) must happen
-on training data only, never before a train/validation split.
+🟪 **EXPLORE** · How many principal components should we keep?
 
-```python
-Pipeline([
-    ("scale", StandardScaler()),
-    # scale=False: the outer StandardScaler already standardized the
-    # predictors, so PLSRegression's own internal scaling is turned off
-    # here to avoid silently scaling twice.
-    ("model", PLSRegression(n_components=..., scale=False)),
-])
-```
-
-| | PCR | PLS |
-|---|---|---|
-| Components built from | `X` only | `X` and `y` together |
-| Can discard a low-variance, high-signal direction? | Yes | Less likely |
-| Risk of overfitting with many components | Lower (ignores `y`) | Higher (uses `y`) |
-""",
-            "wp51-302-intro",
-        ),
-        md(
-            f"""
-🟧 **YOUR CODE** · Fit PLS across component counts
-
-### Your task: repeat the comparison for PLS
-
-Same grid, same rows, same required-output shape as Section 2: for each
-`n_components` in `{grid_literal}`, fit the PLS pipeline above on
-`X_train`/`y_train` and record its validation MSE and validation R2.
-
-Required output name: `pls_results` -- same shape as `pcr_results`
-(`{{"n_components": n, "val_mse": ..., "val_r2": ...}}` per grid entry).
-""",
-            "wp51-303-instructions",
-        ),
-        blank(
-            f"""
-PLS_COMPONENT_GRID = {grid_literal}
-pls_results = []
-
-# YOUR CODE HERE -- this closely mirrors the PCR task above; the pipeline's
-# second step and PLSRegression's own scale=False are the only real change.
-# Hint: from sklearn.cross_decomposition import PLSRegression
-# PLSRegression's predict() returns a column vector -- call .ravel() on it
-# before scoring.
-# Example shape only (not a real result):
-# pls_results.append({{"n_components": 2, "val_mse": 0.0, "val_r2": 0.0}})
-""",
-            f"""
-PLS_COMPONENT_GRID = {grid_literal}
-pls_results = []
-
-from sklearn.cross_decomposition import PLSRegression
-
-for n in PLS_COMPONENT_GRID:
-    pipe = Pipeline([
-        ("scale", StandardScaler()),
-        ("model", PLSRegression(n_components=n, scale=False)),
-    ])
-    pipe.fit(X_train, y_train)
-    pred = pipe.predict(X_val).ravel()
-    pls_results.append({{"n_components": n, "val_mse": float(mean_squared_error(y_val, pred)), "val_r2": float(r2_score(y_val, pred))}})
-print(pd.DataFrame(pls_results))
-""",
-            "wp51-304-pls-blank",
-            tags=["wp51-activity-pls"],
-        ),
-        md("🟩 **CHECK** · Run after completing your code", "wp51-304a-check-label"),
-        code(
-            f"""
-# Run this to check your PLS results.
-EXPECTED_PLS_MSE = {expected_literal}
-EXPECTED_PLS_R2 = {repr(EXPECTED_PLS_R2)}
-MSE_TOLERANCE = {MSE_TOLERANCE!r}
-R2_TOLERANCE = 0.15
-
-if "pls_results" in globals() and pls_results:
-    by_n = {{r["n_components"]: r["val_mse"] for r in pls_results}}
-    r2_by_n = {{r["n_components"]: r.get("val_r2") for r in pls_results}}
-    if set(by_n) != set(PLS_COMPONENT_GRID):
-        print(f"Not quite: expected one result per entry of PLS_COMPONENT_GRID ({{PLS_COMPONENT_GRID}}).")
-    elif any(v is None for v in r2_by_n.values()):
-        print("Not quite: each entry of pls_results also needs a val_r2 key.")
-    else:
-        diffs = {{n: abs(by_n[n] - EXPECTED_PLS_MSE[n]) for n in by_n}}
-        r2_diffs = {{n: abs(r2_by_n[n] - EXPECTED_PLS_R2[n]) for n in by_n}}
-        if all(d <= MSE_TOLERANCE for d in diffs.values()) and all(d <= R2_TOLERANCE for d in r2_diffs.values()):
-            print("Looks good: your PLS validation MSE/R2 match the expected values within tolerance.")
-            for n in sorted(by_n):
-                print(f"  n_components={{n:3d}}: val_mse={{by_n[n]:.2f}} (expected ~{{EXPECTED_PLS_MSE[n]:.1f}})  val_r2={{r2_by_n[n]:.2f}} (expected ~{{EXPECTED_PLS_R2[n]:.2f}})")
-        else:
-            print(
-                "Some of your PLS validation MSE values differ from the expected numbers by more "
-                "than a generous tolerance. That does not automatically mean something is wrong -- "
-                "check that PLSRegression uses scale=False after an outer StandardScaler, fit on "
-                "X_train/y_train only, before assuming this is an error."
-            )
-else:
-    print("Not complete yet: define pls_results above first.")
-""",
-            "wp51-305-pls-check",
-        ),
-        md(
-            """
-🟫 **ILLUSTRATE** · PCR vs. PLS validation MSE
-
-### Plot both methods on the same axes
-
-Supplied: PCR and PLS validation MSE, plotted together, handled gracefully
-if either is not complete yet.
-""",
-            "wp51-306-plot-intro",
-        ),
-        code(
-            """
-have_pcr = "pcr_results" in globals() and len(pcr_results) == len(PCR_COMPONENT_GRID)
-have_pls = "pls_results" in globals() and len(pls_results) == len(PLS_COMPONENT_GRID)
-
-if have_pcr or have_pls:
-    fig, ax = plt.subplots(figsize=(5.6, 3.8))
-    if have_pcr:
-        pcr_df = pd.DataFrame(pcr_results).sort_values("n_components")
-        ax.plot(pcr_df["n_components"], pcr_df["val_mse"], marker="o", label="PCR")
-    if have_pls:
-        pls_df = pd.DataFrame(pls_results).sort_values("n_components")
-        ax.plot(pls_df["n_components"], pls_df["val_mse"], marker="s", label="PLS")
-    ax.set_xlabel("Number of retained components")
-    ax.set_ylabel("Validation MSE")
-    ax.set_title("PCR vs. PLS: validation MSE vs. component count")
-    ax.legend()
-    plt.tight_layout()
-    plt.show()
-    if not (have_pcr and have_pls):
-        missing = "PCR" if not have_pcr else "PLS"
-        print(f"Showing only the completed method -- finish the {missing} task above to see both.")
-else:
-    print("Not complete yet: finish the PCR and/or PLS tasks above first.")
-""",
-            "wp51-307-plot",
-        ),
-        md("🟨 **QUESTION** · Choose an answer and check it", "wp51-307a-question-label"),
-        code(
-            """
-show_question("q-pcr-vs-pls")
-""",
-            "wp51-308-q-pcr-pls",
-        ),
-        md(
-            """
-🟪 **EXPLORE** · PCR vs. PLS on synthetic data
-
-### Interactive activity -- PCR or PLS?
+### Interactive activity -- how many components should we keep?
 
 Below, a small synthetic 2-D dataset (two correlated, standardized
 predictors) lets you control the **direction** of the true predictive
-signal relative to PC1 (the highest-variance direction) and the number of
-retained components. PCR and PLS are refit live on the same synthetic
-train/validation split every time you change a control.
+signal relative to PC1 (the highest-variance direction), then compares
+PCR fit with **one** retained component against PCR fit with **both**.
+PCR refits live on the same synthetic train/validation split every time you
+change a control.
 
 What stays fixed on screen as you change **Weight on PC1**: the predictor
 coordinates themselves, and the PC1/PC2 directions -- both come only from
 the predictors' own covariance, never from the target, so changing where
 the target comes from cannot move them. What changes: point color now shows
-the generated target itself, and two new arrows -- the true signal
-direction (which rotates with **Weight on PC1**) and the direction PLS
-actually learned from it -- update live, along with their labels and the
-legend. The right-hand bar chart's y-axis range is fixed across every
-control setting (computed from the worst case across the whole grid, plus
-headroom), so bar heights stay visually comparable no matter which setting
-you pick.
+the generated target itself, and a new arrow -- the true signal direction
+(which rotates with **Weight on PC1**) -- updates live, along with its
+label and the legend. The right-hand bar chart always shows both
+component counts' validation MSE, with the one chosen by **Components to
+keep** highlighted in blue with a bold outline; its y-axis range is fixed
+across every control setting (computed from the worst case across every
+**Weight on PC1** value, plus headroom), so bar heights stay visually
+comparable no matter which setting you pick.
 """,
-            "wp51-309-widget-intro",
+            "wp51-209-widget-intro",
         ),
         code(
             """
-# ---- "PCR or PLS?" -- native interactive synthetic-data activity ----
-# Self-contained imports: this activity must work even if the PCR/PLS
-# tasks above were left blank.
+# ---- "How many principal components should we keep?" -- native
+# interactive synthetic-data activity ----
+# Self-contained imports: this activity must work even if the PCR task
+# above was left blank.
 from sklearn.preprocessing import StandardScaler
 from sklearn.decomposition import PCA
 from sklearn.linear_model import LinearRegression
 from sklearn.pipeline import Pipeline
 from sklearn.metrics import mean_squared_error
-from sklearn.cross_decomposition import PLSRegression as _PLSRegression
 
-_PCRPLS_SEED = 0
-_PCRPLS_RHO = 0.7
-_PCRPLS_N_OBS = 80
-_PCRPLS_N_TRAIN = 56
-_PCRPLS_NOISE_SD = 0.3
-_PCRPLS_W1_OPTIONS = [0.0, 0.25, 0.5, 0.7071, 0.9, 1.0]  # weight on the PC1 direction
-_PCRPLS_N_OPTIONS = [1, 2]
+_PCEXPLORE_SEED = 0
+_PCEXPLORE_RHO = 0.7
+_PCEXPLORE_N_OBS = 80
+_PCEXPLORE_N_TRAIN = 56
+_PCEXPLORE_NOISE_SD = 0.3
+_PCEXPLORE_W1_OPTIONS = [0.0, 0.25, 0.5, 0.7071, 0.9, 1.0]  # weight on the PC1 direction
+_PCEXPLORE_N_OPTIONS = [1, 2]
 
 
-def _pcrpls_make_data(w1):
-    # X2 and pc1_dir/pc2_dir depend only on _PCRPLS_SEED -- never on w1 --
-    # so they stay fixed on screen as "Weight on PC1" changes. Only the
+def _pcexplore_make_data(w1):
+    # X2 and pc1_dir/pc2_dir depend only on _PCEXPLORE_SEED -- never on w1
+    # -- so they stay fixed on screen as "Weight on PC1" changes. Only the
     # TARGET-dependent part (the signal direction/strength, and therefore
-    # y2 and the two arrows drawn from it) moves with w1.
-    rng = np.random.RandomState(_PCRPLS_SEED)
-    X2 = rng.multivariate_normal([0.0, 0.0], [[1.0, _PCRPLS_RHO], [_PCRPLS_RHO, 1.0]], size=_PCRPLS_N_OBS)
+    # y2 and the arrow drawn from it) moves with w1.
+    rng = np.random.RandomState(_PCEXPLORE_SEED)
+    X2 = rng.multivariate_normal([0.0, 0.0], [[1.0, _PCEXPLORE_RHO], [_PCEXPLORE_RHO, 1.0]], size=_PCEXPLORE_N_OBS)
     pc1_dir = np.array([1.0, 1.0]) / np.sqrt(2)
     pc2_dir = np.array([1.0, -1.0]) / np.sqrt(2)
     z1 = X2 @ pc1_dir
@@ -1035,66 +877,62 @@ def _pcrpls_make_data(w1):
     signal_dir = w1 * pc1_dir + w2 * pc2_dir  # the TRUE predictive direction, rotates with w1
     signal = w1 * z1 + w2 * z2
 
-    noise_rng = np.random.RandomState(_PCRPLS_SEED + 1)
-    noise = noise_rng.normal(0.0, 1.0, size=_PCRPLS_N_OBS)
+    noise_rng = np.random.RandomState(_PCEXPLORE_SEED + 1)
+    noise = noise_rng.normal(0.0, 1.0, size=_PCEXPLORE_N_OBS)
     noise = noise - (noise @ z1) / (z1 @ z1) * z1 - (noise @ z2) / (z2 @ z2) * z2
-    noise = _PCRPLS_NOISE_SD * (noise - noise.mean()) / noise.std()
+    noise = _PCEXPLORE_NOISE_SD * (noise - noise.mean()) / noise.std()
 
     y2 = signal + noise
     y2 = y2 - y2.mean()
 
-    split_rng = np.random.RandomState(_PCRPLS_SEED + 2)
-    perm = split_rng.permutation(_PCRPLS_N_OBS)
-    train_idx, val_idx = perm[:_PCRPLS_N_TRAIN], perm[_PCRPLS_N_TRAIN:]
+    split_rng = np.random.RandomState(_PCEXPLORE_SEED + 2)
+    perm = split_rng.permutation(_PCEXPLORE_N_OBS)
+    train_idx, val_idx = perm[:_PCEXPLORE_N_TRAIN], perm[_PCEXPLORE_N_TRAIN:]
     return X2, y2, train_idx, val_idx, pc1_dir, pc2_dir, signal_dir
 
 
-def _pcrpls_fit_and_score(w1, n_components):
-    X2, y2, train_idx, val_idx, pc1_dir, pc2_dir, signal_dir = _pcrpls_make_data(w1)
+def _pcexplore_fit_and_score(w1):
+    X2, y2, train_idx, val_idx, pc1_dir, pc2_dir, signal_dir = _pcexplore_make_data(w1)
     Xtr2, Xval2 = X2[train_idx], X2[val_idx]
     ytr2, yval2 = y2[train_idx], y2[val_idx]
 
-    pcr2 = Pipeline([("scale", StandardScaler()), ("pca", PCA(n_components=n_components, random_state=0)), ("model", LinearRegression())]).fit(Xtr2, ytr2)
-    pls2 = Pipeline([("scale", StandardScaler()), ("model", _PLSRegression(n_components=n_components, scale=False))]).fit(Xtr2, ytr2)
-    pcr_mse = mean_squared_error(yval2, pcr2.predict(Xval2))
-    pls_mse = mean_squared_error(yval2, pls2.predict(Xval2).ravel())
+    mse_by_n = {}
+    for n_components in _PCEXPLORE_N_OPTIONS:
+        pipe = Pipeline([
+            ("scale", StandardScaler()),
+            ("pca", PCA(n_components=n_components, random_state=0)),
+            ("model", LinearRegression()),
+        ]).fit(Xtr2, ytr2)
+        mse_by_n[n_components] = mean_squared_error(yval2, pipe.predict(Xval2))
 
-    # The direction PLS actually learned, mapped back to original feature
-    # space for display only (never used in any score above).
-    pls_scaler = pls2.named_steps["scale"]
-    pls_weights = pls2.named_steps["model"].x_weights_[:, 0] / pls_scaler.scale_
-    pls_dir = pls_weights / np.linalg.norm(pls_weights)
-    if pls_dir @ signal_dir < 0:
-        pls_dir = -pls_dir  # arrow orientation only -- PLS has no sign convention of its own
-
-    return X2, y2, train_idx, val_idx, pc1_dir, pc2_dir, signal_dir, pls_dir, pcr_mse, pls_mse
+    return X2, y2, train_idx, val_idx, pc1_dir, pc2_dir, signal_dir, mse_by_n
 
 
 # Fixed y-axis range for the right-hand validation-MSE plot: computed
-# ONCE, from the worst case across every allowed (Weight on PC1,
-# Components) combination -- never recomputed per render -- so bar heights
-# stay visually comparable across every setting the controls can reach.
-_pcrpls_global_max_mse = max(
-    max(_pcrpls_fit_and_score(w1, n)[-2:]) for w1 in _PCRPLS_W1_OPTIONS for n in _PCRPLS_N_OPTIONS
+# ONCE, from the worst case across every allowed Weight on PC1 value --
+# never recomputed per render -- so bar heights stay visually comparable
+# across every setting the controls can reach.
+_pcexplore_global_max_mse = max(
+    max(_pcexplore_fit_and_score(w1)[-1].values()) for w1 in _PCEXPLORE_W1_OPTIONS
 )
-_PCRPLS_MSE_YLIM = _pcrpls_global_max_mse * 1.15
+_PCEXPLORE_MSE_YLIM = _pcexplore_global_max_mse * 1.15
 
-_pcrpls_w1_dd = widgets.Dropdown(options=_PCRPLS_W1_OPTIONS, value=0.25, description="Weight on PC1:", style={"description_width": "initial"})
-_pcrpls_n_dd = widgets.Dropdown(options=_PCRPLS_N_OPTIONS, value=1, description="Components:", style={"description_width": "initial"})
-_pcrpls_output = widgets.Output()
+_pcexplore_w1_dd = widgets.Dropdown(options=_PCEXPLORE_W1_OPTIONS, value=0.25, description="Weight on PC1:", style={"description_width": "initial"})
+_pcexplore_n_dd = widgets.Dropdown(options=_PCEXPLORE_N_OPTIONS, value=1, description="Components to keep:", style={"description_width": "initial"})
+_pcexplore_output = widgets.Output()
 
 
-def _pcrpls_render(_change=None):
-    w1 = _pcrpls_w1_dd.value
-    n_components = _pcrpls_n_dd.value
-    X2, y2, train_idx, val_idx, pc1_dir, pc2_dir, signal_dir, pls_dir, pcr_mse, pls_mse = _pcrpls_fit_and_score(w1, n_components)
+def _pcexplore_render(_change=None):
+    w1 = _pcexplore_w1_dd.value
+    n_selected = _pcexplore_n_dd.value
+    X2, y2, train_idx, val_idx, pc1_dir, pc2_dir, signal_dir, mse_by_n = _pcexplore_fit_and_score(w1)
 
-    with _pcrpls_output:
-        _pcrpls_output.clear_output(wait=True)
+    with _pcexplore_output:
+        _pcexplore_output.clear_output(wait=True)
         fig, axes = plt.subplots(1, 2, figsize=(10, 4))
 
         # Target-dependent: point color (by the generated target y2) and the
-        # two colored arrows below all move with w1. Train vs. validation is
+        # signal arrow below both move with w1. Train vs. validation is
         # shown by MARKER SHAPE (circle vs. triangle), not color, so it stays
         # visible alongside the target coloring.
         sca = axes[0].scatter(X2[train_idx, 0], X2[train_idx, 1], c=y2[train_idx], cmap="viridis", s=28, marker="o", edgecolors="0.3", linewidths=0.3, label="train")
@@ -1102,38 +940,20 @@ def _pcrpls_render(_change=None):
         plt.colorbar(sca, ax=axes[0], label="generated target y", fraction=0.046, pad=0.04)
 
         # Fixed regardless of w1: the predictor coordinates, and PC1/PC2 --
-        # both come only from X2's own covariance (see _pcrpls_make_data).
-        # At some settings (e.g. weight on PC1 = 0 or 1) the true
-        # signal/PLS direction arrows become collinear with PC1 or PC2 --
-        # a real, informative fact about the data, not a bug -- which used
-        # to stack their text labels exactly on top of each other. Each
-        # label now gets its own small, fixed pixel-space offset (never
-        # based on the data angle), so the four labels stay legible even
-        # when their arrows coincide.
+        # both come only from X2's own covariance (see _pcexplore_make_data).
+        # "PC2 (fixed)"'s label is anchored in a dedicated, always-empty
+        # corner of the margin (axes-fraction, not data coordinates) rather
+        # than at its own arrow tip, so it never sits on top of the true-
+        # signal arrow even at weight settings where the two become
+        # collinear (e.g. weight on PC1 = 0).
         axes[0].arrow(0, 0, 2 * pc1_dir[0], 2 * pc1_dir[1], color="black", width=0.015, length_includes_head=True)
         axes[0].annotate("PC1 (fixed)", 2.0 * pc1_dir, xytext=(4, 10), textcoords="offset points", fontsize=8)
         axes[0].arrow(0, 0, 1.3 * pc2_dir[0], 1.3 * pc2_dir[1], color="0.4", width=0.015, length_includes_head=True)
-        # "PC2 (fixed)"'s own label used to sit right at the arrow's tip
-        # (1.3 * pc2_dir) -- fine on its own, but at w1 = 0 the true-signal/
-        # PLS arrows become exactly collinear with PC2's arrow and can draw
-        # straight across that same spot. Anchored here in a dedicated,
-        # always-empty corner of the margin instead (axes-fraction, not
-        # data coordinates), so neither this label nor "PLS direction"
-        # below it ever sits on an arrow's path, at any weight setting.
         axes[0].annotate("PC2 (fixed)", (0.98, 0.09), xycoords="axes fraction", ha="right", fontsize=8, color="0.4")
 
-        # Target-dependent: the TRUE signal direction (rotates with w1) and
-        # the direction PLS actually learned from this w1's own data.
+        # Target-dependent: the TRUE signal direction, rotates with w1.
         axes[0].arrow(0, 0, 2 * signal_dir[0], 2 * signal_dir[1], color="crimson", width=0.015, length_includes_head=True)
         axes[0].annotate("true signal", 1.7 * signal_dir, xytext=(6, 14), textcoords="offset points", fontsize=8, color="crimson")
-        axes[0].arrow(0, 0, 1.6 * pls_dir[0], 1.6 * pls_dir[1], color="tab:green", width=0.015, length_includes_head=True, linestyle="--")
-        # The PLS-direction arrow itself still rotates with w1 (target-
-        # dependent) and points wherever the data says -- unchanged. Its
-        # own TEXT label used to be anchored to that same rotating tip,
-        # which put the label on top of points/other arrows at some
-        # settings. Placed in the same dedicated corner as "PC2 (fixed)"
-        # instead, directly below it, as the author requested.
-        axes[0].annotate("PLS direction", (0.98, 0.025), xycoords="axes fraction", ha="right", fontsize=8, color="tab:green")
 
         axes[0].set_xlabel("feature 1"); axes[0].set_ylabel("feature 2")
         axes[0].set_title(f"Synthetic data (weight on PC1 = {w1:.2f})")
@@ -1147,37 +967,56 @@ def _pcrpls_render(_change=None):
         axes[0].legend(fontsize=7, loc="upper left")
         axes[0].set_aspect("equal")
 
-        axes[1].bar(["PCR", "PLS"], [pcr_mse, pls_mse], color=["tab:blue", "tab:green"])
-        axes[1].set_ylim(0, _PCRPLS_MSE_YLIM)  # fixed across every setting -- bars stay comparable
+        labels = ["PCR (1 component)", "PCR (2 components)"]
+        heights = [mse_by_n[n] for n in _PCEXPLORE_N_OPTIONS]
+        colors = ["tab:blue" if n == n_selected else "0.75" for n in _PCEXPLORE_N_OPTIONS]
+        edgecolors = ["black" if n == n_selected else "none" for n in _PCEXPLORE_N_OPTIONS]
+        linewidths = [2.0 if n == n_selected else 0.0 for n in _PCEXPLORE_N_OPTIONS]
+        axes[1].bar(labels, heights, color=colors, edgecolor=edgecolors, linewidth=linewidths)
+        axes[1].set_ylim(0, _PCEXPLORE_MSE_YLIM)  # fixed across every setting -- bars stay comparable
         axes[1].set_ylabel("Validation MSE (synthetic data)")
-        axes[1].set_title(f"{n_components} component(s)")
+        axes[1].set_title(f"Selected: {n_selected} component(s)")
         plt.tight_layout()
         plt.show()
-        print(f"weight on PC1={w1:.2f}  components={n_components}  PCR val MSE={pcr_mse:.3f}  PLS val MSE={pls_mse:.3f}")
+        print(f"weight on PC1={w1:.2f}  components selected={n_selected}  PCR(1) val MSE={mse_by_n[1]:.3f}  PCR(2) val MSE={mse_by_n[2]:.3f}")
 
 
-_pcrpls_w1_dd.observe(_pcrpls_render, names="value")
-_pcrpls_n_dd.observe(_pcrpls_render, names="value")
-display(widgets.VBox([controls_row(_pcrpls_w1_dd, _pcrpls_n_dd), _pcrpls_output]))
-_pcrpls_render()
+_pcexplore_w1_dd.observe(_pcexplore_render, names="value")
+_pcexplore_n_dd.observe(_pcexplore_render, names="value")
+display(widgets.VBox([controls_row(_pcexplore_w1_dd, _pcexplore_n_dd), _pcexplore_output]))
+_pcexplore_render()
 """,
-            "wp51-310-widget",
+            "wp51-210-widget",
         ),
         md(
             """
+The direction that explains the most variance in the predictors is not
+necessarily the direction that best predicts the target -- PCR with only
+one component can only use whichever direction PCA ranked first, no matter
+how well (or poorly) that direction actually relates to `y`.
+
 A few questions worth exploring with the controls above (predict your
 answer, then check it against what the activity shows):
 
-- With one component, when does PLS clearly outperform PCR -- and when do
-  they perform almost identically?
-- Why do PCR and PLS become more similar once both components are
-  retained?
-- Does a component that explains more predictor variance necessarily
-  predict the target better?
+- At **Weight on PC1 = 0**, the true signal lies entirely along PC2. Why
+  does keeping only PC1 (one component) perform so much worse here than
+  keeping both?
+- At **Weight on PC1 = 1**, the true signal lies entirely along PC1. Does
+  keeping a second component ever make validation MSE worse at this
+  setting?
+- Does the component that explains the most variance in the predictors
+  always turn out to be the most useful one for predicting the target?
 
 *(This activity uses entirely synthetic data -- not ABIDE.)*
 """,
-            "wp51-311-widget-note",
+            "wp51-211-widget-note",
+        ),
+        md("🟨 **QUESTION** · Choose an answer and check it", "wp51-212-question-label"),
+        code(
+            """
+show_question("q-pc-selection")
+""",
+            "wp51-213-q-pc-selection",
         ),
     ]
 
@@ -1185,7 +1024,7 @@ answer, then check it against what the activity shows):
 def _section_4_svm_and_svr() -> list[dict]:
     param_sets_literal = "[\n    " + ",\n    ".join(repr(p) for p in SVR_PARAM_SETS) + ",\n]"
     return [
-        md("## 4. Support Vector Machines and SVR", "wp51-401-header"),
+        md("## 3. Support Vector Machines and SVR", "wp51-401-header"),
         md(
             """
 🟨 **QUESTION** · Choose an answer and check it
@@ -1240,8 +1079,8 @@ independently.
         code(
             """
 # ---- "Explore an SVM Boundary" -- native interactive activity ----
-# Self-contained imports: this activity must work even if the PCR/PLS tasks
-# above were left blank.
+# Self-contained imports: this activity must work even if the PCR task
+# above was left blank.
 from sklearn.preprocessing import StandardScaler
 from sklearn.pipeline import Pipeline
 from sklearn.svm import SVC
@@ -1251,7 +1090,7 @@ def make_svc_dataset(kind, seed=%(seed)r, n=%(n)r, train_fraction=%(frac)r):
     \"\"\"A small, fixed-seed, entirely synthetic 2-D classification dataset --
     never ABIDE. kind="linear": two separated blobs. kind="nonlinear": an
     inner blob surrounded by a noisy outer ring (not linearly separable).
-    Reused below and by Section 5's Ridge/KernelRidge illustration.
+    Reused below and by Section 4's Ridge/KernelRidge illustration.
     \"\"\"
     rng = np.random.RandomState(seed)
     n_per = n // 2
@@ -1461,7 +1300,7 @@ else:
 
 def _section_5_kernels_beyond_svm() -> list[dict]:
     return [
-        md("## 5. Kernels Beyond SVM", "wp51-501-header"),
+        md("## 4. Kernels Beyond SVM", "wp51-501-header"),
         md(
             """
 🟫 **ILLUSTRATE** · RBF similarity vs. distance
@@ -1517,7 +1356,7 @@ record each one's validation MSE and R² on `X_val`/`y_val`.
 Required output names: `ridge_result` and `kernel_ridge_result` -- each a
 dict shaped `{{"val_mse": ..., "val_r2": ...}}`. Use these exact names (not,
 for example, reusing a bare `ridge_result`/`model` name from an earlier
-exercise) so Section 6's comparison can find both.
+exercise) so Section 5's comparison can find both.
 """.format(
                 ridge_alpha=RIDGE_ALPHA, kr_alpha=KERNEL_RIDGE_ALPHA, kr_gamma=KERNEL_RIDGE_GAMMA
             ),
@@ -1599,7 +1438,7 @@ def _section_6_compare_and_reflect(benchmark: dict) -> list[dict]:
         {"val_mse": benchmark["val_mse"], "val_r2": benchmark["val_r2"], "n_train": benchmark["n_train"], "n_features": benchmark["n_features"]}
     )
     return [
-        md("## 6. Compare and Reflect", "wp51-601-header"),
+        md("## 5. Compare and Reflect", "wp51-601-header"),
         md(
             f"""
 🟫 **ILLUSTRATE** · Compare every method's validation MSE
@@ -1607,13 +1446,13 @@ def _section_6_compare_and_reflect(benchmark: dict) -> list[dict]:
 Supplied: one table and plot assembling every method that was trained on
 **all {benchmark["n_train"]} training participants and the same full
 {benchmark["n_features"]}-feature matrix**, evaluated on the same
-{benchmark["n_val"]} validation participants -- PCR, PLS, Ridge, and
+{benchmark["n_val"]} validation participants -- PCR, Ridge, and
 KernelRidge from your own completed tasks above, plus a separate SVR row
 computed the same way. If a section was skipped, that row is simply
 missing, with a clear message -- never a traceback.
 
 That separate SVR row is an **instructor/reference benchmark**, not your
-own Section 4 SVR activity: your SVR task there deliberately fits on a
+own Section 3 SVR activity: your SVR task there deliberately fits on a
 small, fixed subset of the training rows (a responsive, browser-friendly
 exercise), so its own score is not comparable to the full-training-data
 rows above it, and is reported on its own, below the table, instead of
@@ -1651,15 +1490,13 @@ def _best_of(results, label):
 _missing = []
 if not _best_of(globals().get("pcr_results"), "PCR (best n_components, full training data)"):
     _missing.append("pcr_results (Section 2)")
-if not _best_of(globals().get("pls_results"), "PLS (best n_components, full training data)"):
-    _missing.append("pls_results (Section 3)")
 
 for name, label in (("ridge_result", "Ridge (full training data)"), ("kernel_ridge_result", "KernelRidge (RBF, full training data)")):
     result = globals().get(name)
     if result is not None:
         _comparison_rows.append({{"model": label, "val_mse": result["val_mse"], "val_r2": result.get("val_r2")}})
     else:
-        _missing.append(f"{{name}} (Section 5)")
+        _missing.append(f"{{name}} (Section 4)")
 
 _comparison_rows.append({{
     "model": "SVR (instructor reference, full training data)",
@@ -1685,19 +1522,19 @@ else:
 if _missing:
     print("Not included above (not yet completed): " + ", ".join(_missing))
 
-# Your own SVR activity (Section 4) fit on a small SUBSET of the training
+# Your own SVR activity (Section 3) fit on a small SUBSET of the training
 # partition, for runtime reasons -- never the full partition every row
 # above was fit on -- so it is reported separately, never ranked against
 # them.
 if "svr_results" in globals() and svr_results:
     _svr_best = min(svr_results, key=lambda r: r["val_mse"])
     print(
-        f"Your own SVR activity (Section 4, {{len(X_train_svr_subset)}}-row training subset) best result: "
+        f"Your own SVR activity (Section 3, {{len(X_train_svr_subset)}}-row training subset) best result: "
         f"kernel={{_svr_best['kernel']}}, C={{_svr_best['C']}}, val_mse={{_svr_best['val_mse']:.2f}} -- "
         "not ranked above: it was fit on a subset, not the full training partition the table's rows use."
     )
 else:
-    print("Your own SVR activity (Section 4) is not complete yet -- even once it is, it won't be ranked in the table above (see why in the markdown).")
+    print("Your own SVR activity (Section 3) is not complete yet -- even once it is, it won't be ranked in the table above (see why in the markdown).")
 """,
             "wp51-603-compare",
         ),
@@ -1713,9 +1550,10 @@ else:
             """
 ### What should we remember?
 
-- PCR's components summarize `X`'s own variance; PLS's components use `X`
-  and `y` together -- neither is universally better.
-- `StandardScaler`/PCA/PLS must be fit on training data only; fitting them
+- The component that explains the most variance in the predictors is not
+  guaranteed to be the most useful one for predicting the target -- PCA
+  ranks components using `X` alone, with no reference to `y`.
+- `StandardScaler` and PCA must be fit on training data only; fitting them
   before a split leaks information even when the step never looks at the
   target.
 - `C`, `gamma`, and `epsilon` all trade flexibility against regularization
@@ -1745,7 +1583,6 @@ def _build_cells(mode: str) -> list[dict]:
         return [c.render(mode) if isinstance(c, Blank) else c for c in section_items]
 
     cells += render_section(_section_2_pcr())
-    cells += render_section(_section_3_pls())
     cells += render_section(_section_4_svm_and_svr())
     cells += render_section(_section_5_kernels_beyond_svm())
     cells += _section_6_compare_and_reflect(_svr_benchmark())
