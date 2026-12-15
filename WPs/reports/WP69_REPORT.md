@@ -1,9 +1,15 @@
 # WP69 Report — Exercise 10: Architecture, Regularization and Model Comparison
 
-Branch: `feature/wp69-exercise10-architecture-comparison`. Not merged, not
-pushed, not deployed. See
+Branch: `feature/wp69-exercise10-architecture-comparison`. See
 `WPs/WP69_EXERCISE_10_ARCHITECTURE_REGULARIZATION_COMPARISON.md` for the
 full work order.
+
+**Update:** approved, merged into `main` (via `feature/wp70-ci-exercise-registry`,
+which also fixed Exercise 10's CI classification -- see
+`WPs/reports/WP70_REPORT.md`), and deployed. Deployed SHA
+`432b3c9aae46f17cfcd7aa21a6ca17e24ceb8c2d`; full deployment and live
+verification evidence in WP70's own report, since both shipped together in
+one push.
 
 ## Summary of changes
 

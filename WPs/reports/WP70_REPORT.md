@@ -189,11 +189,70 @@ only -- that step already builds every migrated exercise via
 
 ## Deployment status
 
-`<filled in after merge/push/deploy>`
+Merged `feature/wp70-ci-exercise-registry` (which carries WP69's commits)
+into `main` with a `--no-ff` merge commit `432b3c9aae46f17cfcd7aa21a6ca17e24ceb8c2d`,
+pushed. GitHub Actions run
+[`49549597635`](https://github.com/yoavmp/ml-neuro-tutorials/actions/runs/49549597635):
+`classify` correctly selected the **full** gate (self-referential
+confirmation -- this push touches the classifier/registry infrastructure
+itself, which the classifier itself correctly recognizes as a
+shared/full-gate change); `build-and-deploy` **succeeded** in 1h22m54s,
+every step green, including the new "Check every registered exercise
+generator is not stale" step (`scripts/check_all_generators.py`) and the
+full "Unit-test the Python scripts" step (the complete 1,489-test suite, in
+CI, not just locally) and the full Playwright "End-to-end test the combined
+book + JupyterLite build" step. Deployed `gh-pages` commit
+`2b0408294f24d74964132e39cdddeeafcab1912c`
+(`deploy: 432b3c9aae46f17cfcd7aa21a6ca17e24ceb8c2d`), confirmed via
+`git fetch origin gh-pages && git log origin/gh-pages -1` -- matches the
+pushed merge commit exactly. The separate "Legacy notebook smoke test
+(Exercise 10)" workflow (covers the frozen, untouched WP38 legacy
+notebook, unrelated to this work) also passed, confirming it is
+unaffected.
 
-## Verified live links for Exercise 10
+## Deployed SHA
 
-`<filled in after deploy>`
+`432b3c9aae46f17cfcd7aa21a6ca17e24ceb8c2d` (gh-pages:
+`2b0408294f24d74964132e39cdddeeafcab1912c`).
+
+## Live verification (fetched directly, not assumed)
+
+- **Download link**: `https://raw.githubusercontent.com/yoavmp/ml-neuro-tutorials/main/book/downloads/chapter_10/exercise_10_deep_learning_portable.ipynb`
+  fetched and diffed byte-for-byte against the locally committed copy:
+  **identical** (126,430 bytes). Parsed JSON confirms all 88 cells, the
+  `[64, 32]`/dropout architecture text, the "Does a Larger Network Perform
+  Better?" section, `run_comparison_architecture`, and both new questions
+  (`q-overfitting-evidence`, `q-training-loss-generalization`) are present.
+- **Colab link**: the live book page's "Open in Colab" href resolves to
+  `colab.research.google.com/github/yoavmp/ml-neuro-tutorials/blob/main/book/downloads/chapter_10/exercise_10_deep_learning_portable.ipynb`
+  -- the same file just verified identical above (Colab loads directly
+  from the GitHub blob at this path).
+- **Live book page**: `https://yoavmp.github.io/ml-neuro-tutorials/chapters/chapter_10/placeholder.html`
+  returns HTTP 200 and contains both links.
+- **Exercises 11/12 JupyterLite**: `lite/files/exercise_11.ipynb` (HTTP
+  200, 49,690 bytes) and `lite/files/exercise_12.ipynb` (HTTP 200, 83,042
+  bytes) both serve correctly; their transition pages
+  (`chapters/chapter_{11,12}/exercise_{11,12}.html`) both return HTTP 200
+  and contain their "Open Exercise N" link.
+- **Exercises 1-9 unaffected**: spot-checked `lite/files/exercise_{01,02,09}.ipynb`
+  (all HTTP 200) and the v2-migrated `lite/files/v2/exercise_{03,04}.ipynb`
+  (both HTTP 200 -- also confirms the Exercise 3/4 smoke-route and
+  registry fix deployed correctly); transition pages for chapters 1, 5, 9
+  all HTTP 200.
+- **Instructor solution not exposed through the student website or
+  download/Colab links**: `https://yoavmp.github.io/ml-neuro-tutorials/scripts/reference_notebooks/exercise_10_deep_learning_reference.ipynb`
+  returns HTTP 404 (never built into the site -- `scripts/` is outside the
+  Sphinx build), and the live placeholder page contains zero references to
+  `reference_notebooks` or `_reference.ipynb`. **Caveat, stated plainly**:
+  because this GitHub repository itself is public, its raw file content
+  (`raw.githubusercontent.com/.../scripts/reference_notebooks/exercise_10_deep_learning_reference.ipynb`,
+  confirmed HTTP 200) is technically fetchable by anyone who knows or finds
+  that exact path -- exactly as true for every other exercise's reference
+  notebook in this repository, both before and after this work. WP69/WP70
+  changed nothing about that; "not exposed through the student website or
+  downloadable student materials" is satisfied (no link, no site route,
+  404 on the built site), but the repository's own public visibility is a
+  separate, pre-existing characteristic outside this WP's scope to change.
 
 ## Local path to the solved instructor notebook
 
