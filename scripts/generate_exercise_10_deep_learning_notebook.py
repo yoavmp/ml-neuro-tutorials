@@ -305,6 +305,23 @@ def plot_training_curves(train_losses, val_losses, train_accs, val_accs, best_ep
     return fig, axes
 
 
+def prereqs_ready(names):
+    """True if every name in `names` exists in the notebook's namespace
+    and is neither the YOUR CODE HERE placeholder (Ellipsis) nor an
+    earlier RUN FIRST cell's own "nothing to show yet" sentinel (None,
+    set by that cell itself when ITS OWN prerequisites were not ready).
+    Used by every CHECK/ILLUSTRATE/RUN FIRST cell below that depends on
+    an earlier student blank, so an unfinished assignment prints one
+    clear, specific message naming what to complete, instead of letting
+    the underlying AttributeError/TypeError reach the student as a raw
+    traceback."""
+    for name in names:
+        value = globals().get(name, Ellipsis)
+        if value is Ellipsis or value is None:
+            return False
+    return True
+
+
 def confusion_counts(y_true, y_pred):
     y_true = np.asarray(y_true).astype(int)
     y_pred = np.asarray(y_pred).astype(int)
@@ -1040,7 +1057,11 @@ unshuffled, purely for that end-of-epoch measurement.
         ),
         code(
             """
-train_eval_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=False)
+if prereqs_ready(["train_dataset"]):
+    train_eval_loader = DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=False)
+else:
+    train_eval_loader = None
+    print("Not ready yet -- finish the tensors/DataLoaders blank above (Section 2) first.")
 """,
             "wp58-208c-eval-loader",
         ),
@@ -1116,20 +1137,32 @@ class AutismClassifierNet(nn.Module):
         md("🟩 **CHECK** · Run after completing your code", "wp58-303a-check-label"),
         code(
             f"""
-# Run this to check your model definition.
+# Run this to check your model definition. Uses its own small dummy
+# input built from X_train_s (always available from Section 2's RUN
+# FIRST preprocessing cell) rather than X_train_t, so this check works
+# even before Section 2's tensors/DataLoaders blank is completed.
 if "AutismClassifierNet" not in globals():
     print("Not finished yet -- AutismClassifierNet is not defined.")
 else:
     try:
-        _probe = AutismClassifierNet(X_train_t.shape[1], {HIDDEN_1!r}, {HIDDEN_2!r}, {DROPOUT!r})
-        _out = _probe(X_train_t[:5])
-    except Exception as exc:
-        print(f"Not quite -- building or running the model raised an error: {{exc}}")
-    else:
-        if tuple(_out.shape) != (5, 1):
-            print(f"Not quite: forward(X_train_t[:5]) should have shape (5, 1); got {{tuple(_out.shape)}}.")
+        _probe_input = torch.tensor(X_train_s[:5], dtype=torch.float32)
+        _probe = AutismClassifierNet(X_train_s.shape[1], {HIDDEN_1!r}, {HIDDEN_2!r}, {DROPOUT!r})
+        _out = _probe(_probe_input)
+        # Checked inside the try (not a separate else:) because an
+        # unfinished forward() -- e.g. a lingering "return ..." -- does
+        # not raise on its own; it silently returns the "..." placeholder
+        # itself, and only fails once something inspects it.
+        if not isinstance(_out, torch.Tensor):
+            print(
+                f"Not quite -- forward() should return a tensor; got {{type(_out).__name__}} "
+                "(is a 'YOUR CODE HERE' placeholder still left in forward()?)."
+            )
+        elif tuple(_out.shape) != (5, 1):
+            print(f"Not quite: forward() on 5 rows should return shape (5, 1); got {{tuple(_out.shape)}}.")
         else:
             print(f"Looks good: forward() on 5 rows returns shape {{tuple(_out.shape)}} (one logit per row).")
+    except Exception as exc:
+        print(f"Not quite -- building or running the model raised an error: {{exc}}")
 """,
             "wp58-304-model-check",
         ),
@@ -1165,7 +1198,7 @@ evaluation (every unit active).
         md("🟫 **ILLUSTRATE** · The same network during training and evaluation", "wp58-304c-illustrate-label"),
         code(
             f"""
-fig, axes = illustrate_dropout(X_train_t.shape[1], {HIDDEN_1!r}, {HIDDEN_2!r}, {DROPOUT!r})
+fig, axes = illustrate_dropout(X_train_s.shape[1], {HIDDEN_1!r}, {HIDDEN_2!r}, {DROPOUT!r})
 plt.show()
 """,
             "wp58-304d-dropout-figure",
@@ -1192,10 +1225,10 @@ participants (that question is exactly what Section 5 investigates).
         ),
         code(
             f"""
-_param_df, _param_total = parameter_table(X_train_t.shape[1], {HIDDEN_1!r}, {HIDDEN_2!r})
+_param_df, _param_total = parameter_table(X_train_s.shape[1], {HIDDEN_1!r}, {HIDDEN_2!r})
 display(_param_df)
 print(f"Total trainable parameters: {{_param_total:,}}")
-print(f"Training participants available: {{X_train_t.shape[0]:,}}")
+print(f"Training participants available: {{X_train_s.shape[0]:,}}")
 """,
             "wp58-306-paramcount-table",
         ),
@@ -1304,9 +1337,12 @@ def evaluate(model, loader, loss_fn):
 # Run this to check your training/evaluation functions on one epoch.
 if "train_one_epoch" not in globals() or "evaluate" not in globals():
     print("Not finished yet -- train_one_epoch and/or evaluate are not defined.")
+elif not prereqs_ready(["AutismClassifierNet", "train_loader", "val_loader"]):
+    print("Not ready yet -- finish Section 2's tensors/DataLoaders blank and/or "
+          "Section 3's network definition blank before running this check.")
 else:
     try:
-        _probe_model = AutismClassifierNet(X_train_t.shape[1], HIDDEN_1, HIDDEN_2, DROPOUT) if "HIDDEN_1" in globals() else AutismClassifierNet(X_train_t.shape[1], {HIDDEN_1!r}, {HIDDEN_2!r}, {DROPOUT!r})
+        _probe_model = AutismClassifierNet(X_train_s.shape[1], HIDDEN_1, HIDDEN_2, DROPOUT) if "HIDDEN_1" in globals() else AutismClassifierNet(X_train_s.shape[1], {HIDDEN_1!r}, {HIDDEN_2!r}, {DROPOUT!r})
         _probe_loss = nn.BCEWithLogitsLoss()
         _probe_opt = torch.optim.Adam(_probe_model.parameters(), lr=1e-3)
         _train_loss = train_one_epoch(_probe_model, train_loader, _probe_opt, _probe_loss)
@@ -1364,19 +1400,6 @@ every edit of the cells above it.
         ),
         code(
             f"""
-_required = ["AutismClassifierNet", "train_one_epoch", "evaluate", "train_loader", "train_eval_loader", "val_loader", "X_train_t"]
-_missing = [name for name in _required if name not in globals() or globals()[name] is Ellipsis]
-if _missing:
-    raise RuntimeError(
-        "Not ready yet -- go back and complete the earlier blank(s) for: "
-        + ", ".join(_missing)
-        + " (Sections 2-4) before running this cell."
-    )
-
-random.seed({TORCH_SEED!r})
-np.random.seed({TORCH_SEED!r})
-torch.manual_seed({TORCH_SEED!r})
-
 HIDDEN_1 = {HIDDEN_1!r}
 HIDDEN_2 = {HIDDEN_2!r}
 DROPOUT = {DROPOUT!r}
@@ -1387,71 +1410,105 @@ PATIENCE = {PATIENCE!r}
 MIN_DELTA = {MIN_DELTA!r}
 LOGREG_C = {LOGREG_C!r}  # used later, in Section 6's baseline comparison
 
-model = AutismClassifierNet(X_train_t.shape[1], HIDDEN_1, HIDDEN_2, DROPOUT)
-loss_fn = nn.BCEWithLogitsLoss()
-optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
-
-# A dedicated, explicitly seeded generator keeps the training batch order
-# reproducible regardless of what other randomness has already run earlier
-# in this notebook (Section 5 reuses this same recipe for its "medium"
-# network, so that comparison run matches this one epoch for epoch).
-_train_generator = torch.Generator()
-_train_generator.manual_seed({TORCH_SEED!r})
-train_loader_seeded = torch.utils.data.DataLoader(
-    train_dataset, batch_size=BATCH_SIZE, shuffle=True, generator=_train_generator
-)
-
-train_losses, val_losses = [], []
-train_accs, val_accs = [], []
-best_val_loss = float("inf")
-best_state = None
-best_epoch = -1
-epochs_no_improve = 0
-stopped_epoch = None
-
-for epoch in range(MAX_EPOCHS):
-    train_one_epoch(model, train_loader_seeded, optimizer, loss_fn)
-    train_loss, train_probs, train_targets = evaluate(model, train_eval_loader, loss_fn)
-    val_loss, val_probs, val_targets = evaluate(model, val_loader, loss_fn)
-    train_losses.append(train_loss)
-    val_losses.append(val_loss)
-    train_accs.append(float(((train_probs >= 0.5) == train_targets).mean()))
-    val_accs.append(float(((val_probs >= 0.5) == val_targets).mean()))
-
-    if val_loss < best_val_loss - MIN_DELTA:
-        best_val_loss = val_loss
-        best_state = {{k: v.clone() for k, v in model.state_dict().items()}}
-        best_epoch = epoch
-        epochs_no_improve = 0
-    else:
-        epochs_no_improve += 1
-
-    if epochs_no_improve >= PATIENCE:
-        stopped_epoch = epoch + 1
-        print(f"Early stopping after epoch {{stopped_epoch}} (best epoch: {{best_epoch + 1}}, best val_loss: {{best_val_loss:.4f}})")
-        break
+if not prereqs_ready(["AutismClassifierNet", "train_one_epoch", "evaluate", "train_dataset", "train_eval_loader", "val_loader"]):
+    print(
+        "Not ready yet -- go back and complete the earlier blank(s) in "
+        "Sections 2-4 (tensors/DataLoaders, the network class, and the "
+        "training/evaluation loops) before running this cell."
+    )
+    model = train_losses = val_losses = train_accs = val_accs = None
+    best_epoch = best_val_loss = stopped_epoch = None
 else:
-    print(f"Reached MAX_EPOCHS={{MAX_EPOCHS}} without triggering early stopping (best epoch: {{best_epoch + 1}})")
+    # A name existing and not being "..." (prereqs_ready, above) only
+    # proves a blank was *started* -- train_one_epoch/evaluate/forward()
+    # can still have an unfinished "..." left somewhere *inside* their
+    # body, which only surfaces once they are actually called below. This
+    # try/except is a safety net for exactly that (and for any other
+    # genuine bug): it reports the real underlying error -- never
+    # suppressed -- with a pointer back to where to look.
+    try:
+        random.seed({TORCH_SEED!r})
+        np.random.seed({TORCH_SEED!r})
+        torch.manual_seed({TORCH_SEED!r})
 
-model.load_state_dict(best_state)
-model.eval()
-print(f"Restored weights from epoch {{best_epoch + 1}} (lowest validation loss: {{best_val_loss:.4f}}).")
+        model = AutismClassifierNet(X_train_s.shape[1], HIDDEN_1, HIDDEN_2, DROPOUT)
+        loss_fn = nn.BCEWithLogitsLoss()
+        optimizer = torch.optim.Adam(model.parameters(), lr=LEARNING_RATE, weight_decay=WEIGHT_DECAY)
+
+        # A dedicated, explicitly seeded generator keeps the training
+        # batch order reproducible regardless of what other randomness has
+        # already run earlier in this notebook (Section 5 reuses this same
+        # recipe for its "medium" network, so that comparison run matches
+        # this one epoch for epoch).
+        _train_generator = torch.Generator()
+        _train_generator.manual_seed({TORCH_SEED!r})
+        train_loader_seeded = torch.utils.data.DataLoader(
+            train_dataset, batch_size=BATCH_SIZE, shuffle=True, generator=_train_generator
+        )
+
+        train_losses, val_losses = [], []
+        train_accs, val_accs = [], []
+        best_val_loss = float("inf")
+        best_state = None
+        best_epoch = -1
+        epochs_no_improve = 0
+        stopped_epoch = None
+
+        for epoch in range(MAX_EPOCHS):
+            train_one_epoch(model, train_loader_seeded, optimizer, loss_fn)
+            train_loss, train_probs, train_targets = evaluate(model, train_eval_loader, loss_fn)
+            val_loss, val_probs, val_targets = evaluate(model, val_loader, loss_fn)
+            train_losses.append(train_loss)
+            val_losses.append(val_loss)
+            train_accs.append(float(((train_probs >= 0.5) == train_targets).mean()))
+            val_accs.append(float(((val_probs >= 0.5) == val_targets).mean()))
+
+            if val_loss < best_val_loss - MIN_DELTA:
+                best_val_loss = val_loss
+                best_state = {{k: v.clone() for k, v in model.state_dict().items()}}
+                best_epoch = epoch
+                epochs_no_improve = 0
+            else:
+                epochs_no_improve += 1
+
+            if epochs_no_improve >= PATIENCE:
+                stopped_epoch = epoch + 1
+                print(f"Early stopping after epoch {{stopped_epoch}} (best epoch: {{best_epoch + 1}}, best val_loss: {{best_val_loss:.4f}})")
+                break
+        else:
+            print(f"Reached MAX_EPOCHS={{MAX_EPOCHS}} without triggering early stopping (best epoch: {{best_epoch + 1}})")
+
+        model.load_state_dict(best_state)
+        model.eval()
+        print(f"Restored weights from epoch {{best_epoch + 1}} (lowest validation loss: {{best_val_loss:.4f}}).")
+    except Exception as exc:
+        print(
+            "Training did not complete. If Section 4's train_one_epoch/evaluate "
+            "blank (or Section 3's forward()) still has a 'YOUR CODE HERE' "
+            "placeholder left in it, finish that and re-run the CHECK cell "
+            f"above first. Underlying error: {{type(exc).__name__}}: {{exc}}"
+        )
+        model = train_losses = val_losses = train_accs = val_accs = None
+        best_epoch = best_val_loss = stopped_epoch = None
 """,
             "wp58-406-train-run",
         ),
         md("🟫 **ILLUSTRATE** · Training and validation loss and accuracy curves", "wp58-406a-illustrate-label"),
         code(
             """
-fig, axes = plot_training_curves(train_losses, val_losses, train_accs, val_accs, best_epoch + 1, PATIENCE, stopped_epoch)
-plt.show()
+if train_losses is None:
+    print("Nothing to plot yet -- run the training cell above after its prerequisites are complete.")
+else:
+    fig, axes = plot_training_curves(train_losses, val_losses, train_accs, val_accs, best_epoch + 1, PATIENCE, stopped_epoch)
+    plt.show()
 
-gap_pts = (train_accs[best_epoch] - val_accs[best_epoch]) * 100
-print(f"Epochs completed: {len(train_losses)}")
-print(f"Selected best epoch: {best_epoch + 1}")
-print(f"Best validation loss: {best_val_loss:.4f}")
-print(f"Training accuracy at selected epoch: {train_accs[best_epoch]:.1%}")
-print(f"Validation accuracy at selected epoch: {val_accs[best_epoch]:.1%}")
-print(f"Generalization gap (accuracy): {gap_pts:.1f} percentage points")
+    gap_pts = (train_accs[best_epoch] - val_accs[best_epoch]) * 100
+    print(f"Epochs completed: {len(train_losses)}")
+    print(f"Selected best epoch: {best_epoch + 1}")
+    print(f"Best validation loss: {best_val_loss:.4f}")
+    print(f"Training accuracy at selected epoch: {train_accs[best_epoch]:.1%}")
+    print(f"Validation accuracy at selected epoch: {val_accs[best_epoch]:.1%}")
+    print(f"Generalization gap (accuracy): {gap_pts:.1f} percentage points")
 """,
             "wp58-407-plot-curves",
         ),
@@ -1473,19 +1530,22 @@ the two.
         code(
             """
 # A quick sanity check on the training run.
-problems = []
-if len(train_losses) < 2:
-    problems.append("training ran for fewer than 2 epochs; something stopped it too early.")
-if min(val_losses) < best_val_loss - MIN_DELTA:
-    problems.append("best_val_loss does not match the minimum of val_losses (beyond MIN_DELTA); check the early-stopping bookkeeping.")
-if train_losses[-1] >= train_losses[0]:
-    problems.append("training loss did not decrease at all from the first to the last epoch run -- check train_one_epoch.")
-if problems:
-    for p in problems:
-        print("Check this:", p)
+if train_losses is None:
+    print("Not finished yet -- the training cell above has not completed (see its message).")
 else:
-    print(f"Looks good: trained for {len(train_losses)} epoch(s), training loss fell from {train_losses[0]:.4f} to {train_losses[-1]:.4f}, "
-          f"and the restored weights are from the best validation epoch ({best_epoch + 1}).")
+    problems = []
+    if len(train_losses) < 2:
+        problems.append("training ran for fewer than 2 epochs; something stopped it too early.")
+    if min(val_losses) < best_val_loss - MIN_DELTA:
+        problems.append("best_val_loss does not match the minimum of val_losses (beyond MIN_DELTA); check the early-stopping bookkeeping.")
+    if train_losses[-1] >= train_losses[0]:
+        problems.append("training loss did not decrease at all from the first to the last epoch run -- check train_one_epoch.")
+    if problems:
+        for p in problems:
+            print("Check this:", p)
+    else:
+        print(f"Looks good: trained for {len(train_losses)} epoch(s), training loss fell from {train_losses[0]:.4f} to {train_losses[-1]:.4f}, "
+              f"and the restored weights are from the best validation epoch ({best_epoch + 1}).")
 """,
             "wp58-408-train-check",
         ),
@@ -1555,7 +1615,7 @@ def run_three_architectures():
         results[label] = run_comparison_architecture(
             AutismClassifierNet, h1, h2, DROPOUT, LEARNING_RATE, WEIGHT_DECAY, {TORCH_SEED!r},
             MAX_EPOCHS, PATIENCE, MIN_DELTA, BATCH_SIZE,
-            train_dataset, train_eval_loader, val_loader, X_train_t.shape[1],
+            train_dataset, train_eval_loader, val_loader, X_train_s.shape[1],
             train_one_epoch, evaluate,
         )
     print("Done.")
@@ -1567,51 +1627,87 @@ def run_three_architectures():
         md("🟦 **RUN FIRST** · Train all three architectures (full 50 epochs each)", "wp58-505a-run-label"),
         code(
             """
-comparison_order = ["small", "medium", "large"]
-comparison_results = run_three_architectures()
+if not prereqs_ready(["AutismClassifierNet", "train_one_epoch", "evaluate", "train_dataset", "train_eval_loader", "val_loader"]):
+    print(
+        "Not ready yet -- this comparison trains your own network, so it "
+        "needs Sections 2-4 (tensors/DataLoaders, the network class, and "
+        "the training/evaluation loops) completed first."
+    )
+    comparison_order = comparison_results = None
+else:
+    # Same safety net as the main training cell: a name existing and not
+    # being "..." only proves a blank was started, not that its body is
+    # finished -- this reports the real error (never suppressed) if it
+    # still has a placeholder left in it somewhere.
+    try:
+        comparison_order = ["small", "medium", "large"]
+        comparison_results = run_three_architectures()
+    except Exception as exc:
+        print(
+            "Training did not complete. If Section 4's train_one_epoch/evaluate "
+            "blank (or Section 3's forward()) still has a 'YOUR CODE HERE' "
+            "placeholder left in it, finish that and re-run the CHECK cell "
+            f"in Section 4 first. Underlying error: {type(exc).__name__}: {exc}"
+        )
+        comparison_order = comparison_results = None
 """,
             "wp58-506-run-comparison",
         ),
         md("🟫 **ILLUSTRATE** · Figure 1 — architecture comparison", "wp58-507a-fig1-label"),
         code(
             """
-fig, axes = architecture_diagram(comparison_results, comparison_order, X_train_t.shape[1])
-plt.show()
+if comparison_results is None:
+    print("Nothing to show yet -- run the training cell above after its prerequisites are complete.")
+else:
+    fig, axes = architecture_diagram(comparison_results, comparison_order, X_train_s.shape[1])
+    plt.show()
 """,
             "wp58-507-fig1",
         ),
         md("🟫 **ILLUSTRATE** · Figure 2 — learning curves by network size", "wp58-508a-fig2-label"),
         code(
             """
-fig, axes = plot_comparison_grid(comparison_results, comparison_order)
-plt.show()
+if comparison_results is None:
+    print("Nothing to show yet -- run the training cell above after its prerequisites are complete.")
+else:
+    fig, axes = plot_comparison_grid(comparison_results, comparison_order)
+    plt.show()
 """,
             "wp58-508-fig2",
         ),
         md("🟫 **ILLUSTRATE** · Figure 3 — direct validation comparison", "wp58-509a-fig3-label"),
         code(
             """
-fig, axes = plot_direct_comparison(comparison_results, comparison_order)
-plt.show()
+if comparison_results is None:
+    print("Nothing to show yet -- run the training cell above after its prerequisites are complete.")
+else:
+    fig, axes = plot_direct_comparison(comparison_results, comparison_order)
+    plt.show()
 """,
             "wp58-509-fig3",
         ),
         md("🟫 **ILLUSTRATE** · Figure 4 — model capacity and performance", "wp58-510a-fig4-label"),
         code(
             """
-fig, axes = plot_capacity_bars(comparison_results, comparison_order)
-plt.show()
+if comparison_results is None:
+    print("Nothing to show yet -- run the training cell above after its prerequisites are complete.")
+else:
+    fig, axes = plot_capacity_bars(comparison_results, comparison_order)
+    plt.show()
 """,
             "wp58-510-fig4",
         ),
         md("### Comparison summary table", "wp58-511a-table-label"),
         code(
             """
-comparison_best_df, comparison_final_df = comparison_summary_tables(comparison_results, comparison_order)
-print("At each architecture's own best (lowest validation loss) epoch:")
-display(comparison_best_df)
-print("\\nAt the final (50th) epoch, and training runtime:")
-display(comparison_final_df)
+if comparison_results is None:
+    print("Nothing to show yet -- run the training cell above after its prerequisites are complete.")
+else:
+    comparison_best_df, comparison_final_df = comparison_summary_tables(comparison_results, comparison_order)
+    print("At each architecture's own best (lowest validation loss) epoch:")
+    display(comparison_best_df)
+    print("\\nAt the final (50th) epoch, and training runtime:")
+    display(comparison_final_df)
 """,
             "wp58-511-table",
         ),
@@ -1684,24 +1780,28 @@ test set), and the **trained network**.
         ),
         code(
             """
-with torch.no_grad():
-    test_logits = model(X_test_t)
-    test_probs_nn = torch.sigmoid(test_logits).numpy().ravel()
+if model is None:
+    print("Not ready yet -- finish Section 4's training first (this evaluation needs the trained network).")
+    comparison_table = test_probs_dummy = test_probs_logreg = test_probs_nn = None
+else:
+    with torch.no_grad():
+        test_logits = model(X_test_t)
+        test_probs_nn = torch.sigmoid(test_logits).numpy().ravel()
 
-from sklearn.linear_model import LogisticRegression
+    from sklearn.linear_model import LogisticRegression
 
-logreg = LogisticRegression(C=LOGREG_C, max_iter=5000, random_state=42).fit(X_train_s, y_train)
-test_probs_logreg = logreg.predict_proba(X_test_s)[:, 1]
+    logreg = LogisticRegression(C=LOGREG_C, max_iter=5000, random_state=42).fit(X_train_s, y_train)
+    test_probs_logreg = logreg.predict_proba(X_test_s)[:, 1]
 
-majority_class = 0.0 if (y_train == 0).sum() >= (y_train == 1).sum() else 1.0
-test_probs_dummy = np.full_like(y_test, majority_class)
+    majority_class = 0.0 if (y_train == 0).sum() >= (y_train == 1).sum() else 1.0
+    test_probs_dummy = np.full_like(y_test, majority_class)
 
-rows = [
-    classification_report_row("dummy (majority class)", y_test, test_probs_dummy),
-    classification_report_row(f"logistic regression (C={LOGREG_C})", y_test, test_probs_logreg),
-    classification_report_row("neural network", y_test, test_probs_nn),
-]
-comparison_table = pd.DataFrame(rows).set_index("model")
+    rows = [
+        classification_report_row("dummy (majority class)", y_test, test_probs_dummy),
+        classification_report_row(f"logistic regression (C={LOGREG_C})", y_test, test_probs_logreg),
+        classification_report_row("neural network", y_test, test_probs_nn),
+    ]
+    comparison_table = pd.DataFrame(rows).set_index("model")
 comparison_table
 """,
             "wp58-603-compare",
@@ -1709,25 +1809,31 @@ comparison_table
         md("🟫 **ILLUSTRATE** · Bar chart comparing model metrics", "wp58-603a-illustrate-label"),
         code(
             """
-_final_colors = {
-    "dummy (majority class)": _COLOR_DUMMY,
-    f"logistic regression (C={LOGREG_C})": _COLOR_LOGREG,
-    "neural network": _COLOR_NETWORK,
-}
-fig, ax = plot_final_comparison_bar(comparison_table, _final_colors)
-plt.show()
+if comparison_table is None:
+    print("Nothing to show yet -- run the evaluation cell above after its prerequisites are complete.")
+else:
+    _final_colors = {
+        "dummy (majority class)": _COLOR_DUMMY,
+        f"logistic regression (C={LOGREG_C})": _COLOR_LOGREG,
+        "neural network": _COLOR_NETWORK,
+    }
+    fig, ax = plot_final_comparison_bar(comparison_table, _final_colors)
+    plt.show()
 """,
             "wp58-604-compare-plot",
         ),
         md("🟫 **ILLUSTRATE** · Confusion matrices", "wp58-604a-confusion-label"),
         code(
             """
-fig, axes = plot_confusion_matrices(
-    [test_probs_dummy, test_probs_logreg, test_probs_nn],
-    y_test,
-    ["Dummy (majority class)", f"Logistic regression (C={LOGREG_C})", "Neural network"],
-)
-plt.show()
+if comparison_table is None:
+    print("Nothing to show yet -- run the evaluation cell above after its prerequisites are complete.")
+else:
+    fig, axes = plot_confusion_matrices(
+        [test_probs_dummy, test_probs_logreg, test_probs_nn],
+        y_test,
+        ["Dummy (majority class)", f"Logistic regression (C={LOGREG_C})", "Neural network"],
+    )
+    plt.show()
 """,
             "wp58-605-confusion",
         ),

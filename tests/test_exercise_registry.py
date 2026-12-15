@@ -79,7 +79,16 @@ class RealManifestSmokeTest(unittest.TestCase):
         self.assertEqual(
             e10.reference_notebooks, ("scripts/reference_notebooks/exercise_10_deep_learning_reference.ipynb",)
         )
-        self.assertEqual(e10.test_files, ("tests/test_exercise_10_deep_learning_notebook.py",))
+        self.assertEqual(
+            e10.test_files,
+            (
+                "tests/test_exercise_10_deep_learning_notebook.py",
+                "tests/test_exercise_10_deep_learning_scenarios.py",
+            ),
+        )
+        # WP71: the scenarios test needs network + PyTorch -- gated like
+        # the standard convention's *_reference_execution.py.
+        self.assertEqual(e10.expensive_test_files, ("tests/test_exercise_10_deep_learning_scenarios.py",))
         # Not the standard-convention book/chapters/chapter_10/exercise_10.ipynb
         # -- that path belongs to the frozen legacy notebook, never this one.
         self.assertEqual(e10.transition_pages, ())

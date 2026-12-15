@@ -249,6 +249,73 @@ class ExerciseTenDeepLearningStudentNotebook(unittest.TestCase):
         for forbidden in ("_static/", "../../config/", "<iframe", "requirements.txt", "```{"):
             self.assertNotIn(forbidden, self.joined)
 
+    def test_illustration_and_demo_cells_decoupled_from_student_tensors(self):
+        # WP71: the dropout illustration and parameter-count table must
+        # not depend on X_train_t (only created once Section 2's blank is
+        # completed) -- X_train_s (the plain numpy array, always available
+        # from Section 2's own RUN FIRST preprocessing cell) is the fix.
+        for cell_id in ("wp58-304d-dropout-figure", "wp58-306-paramcount-table"):
+            cell = next(c for c in self.cells if c["id"] == cell_id)
+            src = _src(cell)
+            self.assertIn("X_train_s", src, cell_id)
+            self.assertNotIn("X_train_t", src, cell_id)
+
+    def test_model_check_builds_its_own_dummy_input_from_x_train_s(self):
+        cell = next(c for c in self.cells if c["id"] == "wp58-304-model-check")
+        src = _src(cell)
+        self.assertIn("_probe_input = torch.tensor(X_train_s[:5]", src)
+        self.assertIn("AutismClassifierNet(X_train_s.shape[1]", src)
+
+    def test_model_check_shape_assertion_is_inside_the_try_block(self):
+        # WP71 root cause: an unfinished forward() ("return ...") does not
+        # raise on its own -- it silently returns the "..." placeholder,
+        # which only fails once something inspects .shape. That inspection
+        # must happen *inside* the try (an isinstance guard first), never
+        # in a bare try/except/else -- the else clause is not protected by
+        # the except.
+        cell = next(c for c in self.cells if c["id"] == "wp58-304-model-check")
+        src = _src(cell)
+        self.assertIn("isinstance(_out, torch.Tensor)", src)
+        try_idx = src.index("try:")
+        shape_idx = src.index("_out.shape")
+        except_idx = src.index("except Exception")
+        self.assertTrue(try_idx < shape_idx < except_idx, "the .shape check must sit between try: and except:")
+
+    def test_dependent_cells_check_prereqs_before_running(self):
+        # WP71: every cell that depends on an earlier student blank must
+        # check prereqs_ready(...) (or an explicit None/Ellipsis check)
+        # before touching that blank's output, so an unfinished assignment
+        # prints a friendly message instead of raising.
+        cells_expecting_prereq_check = {
+            "wp58-208c-eval-loader": "prereqs_ready",
+            "wp58-404-loop-check": "prereqs_ready",
+            "wp58-406-train-run": "prereqs_ready",
+            "wp58-407-plot-curves": "train_losses is None",
+            "wp58-408-train-check": "train_losses is None",
+            "wp58-506-run-comparison": "prereqs_ready",
+            "wp58-507-fig1": "comparison_results is None",
+            "wp58-511-table": "comparison_results is None",
+            "wp58-603-compare": "model is None",
+            "wp58-604-compare-plot": "comparison_table is None",
+        }
+        for cell_id, expected in cells_expecting_prereq_check.items():
+            cell = next(c for c in self.cells if c["id"] == cell_id)
+            self.assertIn(expected, _src(cell), cell_id)
+
+    def test_main_training_and_comparison_cells_have_a_safety_net_around_the_loop(self):
+        # WP71: a function existing (prereqs_ready passes) does not prove
+        # its *body* is finished -- train_one_epoch/evaluate can still
+        # raise the first time they are actually called. Both cells that
+        # call them for real (not just the lightweight CHECK cells) must
+        # wrap that call in a try/except that reports the real error
+        # (never suppressed) rather than letting it reach the student raw.
+        for cell_id in ("wp58-406-train-run", "wp58-506-run-comparison"):
+            cell = next(c for c in self.cells if c["id"] == cell_id)
+            src = _src(cell)
+            self.assertIn("except Exception as exc", src, cell_id)
+            self.assertIn("Training did not complete", src, cell_id)
+            self.assertIn("{exc}", src, cell_id)  # the real error text, not suppressed
+
 
 class ExerciseTenDeepLearningReferenceNotebook(unittest.TestCase):
     @classmethod
