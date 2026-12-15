@@ -124,11 +124,27 @@ confirm.
 
 ## Deployment status
 
-`<filled in after push>`
+Merged `feature/wp71-exercise10-robustness-fix` into `main` with
+`--no-ff` (merge commit `d5bc12b`), pushed. Classify job selected the
+full gate as predicted above (log confirms `GATE: full`, reason: the
+manifest edit plus the two shared test files). Deploy workflow run
+[49629482252](https://github.com/yoavmp/ml-neuro-tutorials/actions/runs/49629482252)
+completed successfully. gh-pages marker `8f7d1c8` carries
+`deploy: d5bc12b...`.
 
 ## Verified live links
 
-`<filled in after deploy>`
+- Student download (raw.githubusercontent.com/main): HTTP 200, and
+  confirmed by direct fetch that the dropout-illustration,
+  parameter-count-table, and model-check cells now use `X_train_s`
+  (never `X_train_t`), with the model-check's shape assertion inside
+  its `try` block.
+- Colab open-in-Colab link: HTTP 200.
+- Book page (chapter_10/placeholder.html): HTTP 200, links the fixed
+  portable notebook; the solved reference notebook's filename appears
+  nowhere on the page.
+- Local path to the solved instructor notebook:
+  `scripts/reference_notebooks/exercise_10_deep_learning_reference.ipynb`.
 
 ## Changed files
 

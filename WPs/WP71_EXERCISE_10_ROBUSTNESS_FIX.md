@@ -142,4 +142,28 @@ will still select the narrow gate, as WP70's own regression tests confirm.
 
 ## Deployment status
 
-`<filled in after merge/push/deploy>`
+Merged `feature/wp71-exercise10-robustness-fix` into `main` with
+`--no-ff` (merge commit `d5bc12b`), pushed. The push's classify job
+selected the **full gate** (confirmed in its log output: `GATE: full`),
+as anticipated, because this push also edits
+`book/config/exercise_manifest.json` plus two shared test files
+(`tests/test_exercise_registry.py`, `tests/test_run_selected_checks.py`)
+-- all three correctly classified `[shared]`. Deploy workflow run
+[49629482252](https://github.com/yoavmp/ml-neuro-tutorials/actions/runs/49629482252)
+completed successfully. gh-pages marker commit `8f7d1c8` carries
+`deploy: d5bc12b...`, confirming the live site is built from this
+exact commit.
+
+## Verified live links
+
+- Student download: https://raw.githubusercontent.com/yoavmp/ml-neuro-tutorials/main/book/downloads/chapter_10/exercise_10_deep_learning_portable.ipynb
+  -- HTTP 200; fetched and confirmed the dropout-illustration,
+  parameter-count, and model-check cells use `X_train_s`, with the
+  model-check's shape assertion inside its `try` block.
+- Colab: https://colab.research.google.com/github/yoavmp/ml-neuro-tutorials/blob/main/book/downloads/chapter_10/exercise_10_deep_learning_portable.ipynb
+  -- HTTP 200.
+- Book page: https://yoavmp.github.io/ml-neuro-tutorials/chapters/chapter_10/placeholder.html
+  -- HTTP 200; links the fixed portable notebook by filename; the
+  solved reference notebook's filename does not appear anywhere on the
+  page (0 matches), so it stays unlinked from students, same as WP69.
+- Local path to the solved instructor notebook: `scripts/reference_notebooks/exercise_10_deep_learning_reference.ipynb`.
