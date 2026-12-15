@@ -48,6 +48,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import exercise_registry  # noqa: E402
 from classify_release_change import (  # noqa: E402
     GATE_EXERCISE,
     GATE_PROSE,
@@ -70,30 +71,29 @@ def _run_logged(cmd: list[str], *, cwd: Path = REPO_ROOT) -> bool:
 
 
 def pretest_commands(exercises: list[int], gate: str) -> list[list[str]]:
+    """WP70: driven by scripts/exercise_registry.py instead of the
+    exercise_{nn}_* naming convention assumed directly -- generator
+    --check for every generator script the exercise actually has (its
+    standard notebook/transition-page pair, or its customPaths override,
+    e.g. Exercise 10's single deep-learning generator or Exercise 7's
+    extra explorer-cache script), and a unittest run for every one of its
+    own test files. A test file registered in the exercise's
+    expensive_test_files (kernel-execution-grade cost -- the standard
+    *_reference_execution.py convention, plus e.g. Exercise 9's SVR
+    benchmark test, which also refits a model) only runs for the
+    "exercise" gate; every other test file runs for both gates.
+    """
     cmds: list[list[str]] = []
     for n in exercises:
-        nn = f"{n:02d}"
-        cmds.append([sys.executable, f"scripts/generate_exercise_{nn}_notebook.py", "--check"])
-        cmds.append([sys.executable, f"scripts/generate_exercise_{nn}_transition_page.py", "--check"])
-        cmds.append(
-            [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", f"test_exercise_{nn}_lite_notebook.py"]
-        )
-        cmds.append(
-            [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", f"test_exercise_{nn}_transition_page.py"]
-        )
-        if gate == GATE_EXERCISE:
-            cmds.append(
-                [
-                    sys.executable,
-                    "-m",
-                    "unittest",
-                    "discover",
-                    "-s",
-                    "tests",
-                    "-p",
-                    f"test_exercise_{nn}_reference_execution.py",
-                ]
-            )
+        info = exercise_registry.get_exercise(n)
+        for script in info.generator_scripts:
+            if script in info.expensive_generator_scripts and gate != GATE_EXERCISE:
+                continue
+            cmds.append([sys.executable, script, "--check"])
+        for test_file in info.test_files:
+            if test_file in info.expensive_test_files and gate != GATE_EXERCISE:
+                continue
+            cmds.append([sys.executable, "-m", "unittest", "discover", "-s", "tests", "-p", Path(test_file).name])
     return cmds
 
 
@@ -107,16 +107,24 @@ def postbuild_commands(exercises: list[int], pages: list[str], gate: str, build_
             cmd += ["--pages", ",".join(pages)]
         cmds.append((cmd, REPO_ROOT))
     if gate == GATE_EXERCISE:
+        # WP70: only spec names that actually exist on disk right now --
+        # not every exercise has both kinds (Exercise 10 has no
+        # exercise-10-lite.spec.ts; Exercises 11/12 have no
+        # chapterNN.spec.ts). Passing a nonexistent spec name to
+        # Playwright is a hard "no tests found" failure, so this must be
+        # existence-checked, unlike classification's path patterns.
         spec_args: list[str] = []
         for n in exercises:
-            nn = f"{n:02d}"
-            spec_args += [f"exercise-{nn}-lite", f"chapter{nn}"]
-        cmds.append(
-            (
-                ["npx", "playwright", "test", "--config", "playwright.book.config.ts", *spec_args],
-                REPO_ROOT / "interactive",
+            info = exercise_registry.get_exercise(n)
+            spec_args += exercise_registry.available_lite_spec_names(info)
+            spec_args += exercise_registry.available_page_spec_names(info)
+        if spec_args:
+            cmds.append(
+                (
+                    ["npx", "playwright", "test", "--config", "playwright.book.config.ts", *spec_args],
+                    REPO_ROOT / "interactive",
+                )
             )
-        )
     return cmds
 
 

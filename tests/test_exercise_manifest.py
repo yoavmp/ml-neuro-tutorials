@@ -38,6 +38,16 @@ REQUIRED_FIELDS = {
     "fallbackDownloadablePath",
 }
 
+# WP70: an exercise whose own files deviate from the exercise_NN_* naming
+# convention (currently only Exercise 10, due to its "deep learning"
+# infix) declares an explicit override here instead of teaching every CI
+# script a one-off exception -- see scripts/exercise_registry.py and
+# WPs/WP70_CI_EXERCISE_REGISTRY.md. Optional: present only on exercises
+# that need it.
+OPTIONAL_FIELDS = {
+    "customPaths",
+}
+
 
 class ExerciseManifest(unittest.TestCase):
     @classmethod
@@ -54,7 +64,27 @@ class ExerciseManifest(unittest.TestCase):
 
     def test_every_entry_has_required_fields(self):
         for e in self.exercises:
-            self.assertEqual(set(e.keys()), REQUIRED_FIELDS, e)
+            keys = set(e.keys())
+            self.assertTrue(REQUIRED_FIELDS.issubset(keys), e)
+            extra = keys - REQUIRED_FIELDS
+            self.assertTrue(extra.issubset(OPTIONAL_FIELDS), f"unexpected field(s) {extra - OPTIONAL_FIELDS} in {e}")
+
+    def test_custom_paths_only_on_exercises_that_declare_it_and_well_formed(self):
+        for e in self.exercises:
+            if "customPaths" not in e:
+                continue
+            cp = e["customPaths"]
+            self.assertIsInstance(cp, dict, e)
+            allowed_keys = {
+                "generatorScripts", "referenceNotebooks", "testFiles", "liteNotebooks", "portableNotebooks",
+                "transitionPages", "expensiveTestFiles", "expensiveGeneratorScripts",
+            }
+            self.assertTrue(set(cp.keys()).issubset(allowed_keys), cp)
+            for key, paths in cp.items():
+                self.assertIsInstance(paths, list, (key, cp))
+                for path in paths:
+                    self.assertIsInstance(path, str, (key, cp))
+                    self.assertFalse(path.startswith("/"), path)
 
     def test_only_exercises_1_through_9_11_and_12_are_migrated(self):
         # WP49/WP52: Exercises 1-9 are deployed to production. WP57 added

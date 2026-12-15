@@ -23,9 +23,11 @@ What it computes, in order:
 2. The **changed paths** between that base and HEAD (`git diff --name-status
    -M`), with renames contributing both their old and new path.
 3. Each path's **classification**: WP docs (`WPs/**`), one exercise's own
-   scoped surface (1-9 only -- 10-12 stay unpublished, see
-   `book/config/exercise_manifest.json`), a shared/global surface, or an
-   unrecognized ("unknown") path. No changed path is ever silently dropped.
+   scoped surface (WP70: every exercise registered in
+   `book/config/exercise_manifest.json`, derived via
+   `scripts/exercise_registry.py` -- not a hardcoded number range), a
+   shared/global surface, or an unrecognized ("unknown") path. No changed
+   path is ever silently dropped.
 4. For a change confined to one or more exercises' own scoped paths (no
    shared/unknown path touched), whether each touched exercise's actual
    *generated* notebooks (the JupyterLite template, its portable copies, and
@@ -65,9 +67,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import exercise_registry  # noqa: E402
 
-PUBLISHED_EXERCISE_NUMBERS = range(1, 10)  # Exercises 1-9 only; 10-12 stay legacy/unpublished.
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 GATE_SKIP = "skip"
 GATE_PROSE = "prose"
@@ -213,7 +216,9 @@ _SHARED_PATTERNS: list[tuple[re.Pattern[str], str]] = [
         "shared notebook/asset tooling",
     ),
     (
-        re.compile(r"^scripts/(classify_release_change|run_selected_checks|smoke_release_routes)\.py$"),
+        re.compile(
+            r"^scripts/(classify_release_change|run_selected_checks|smoke_release_routes|exercise_registry|check_all_generators)\.py$"
+        ),
         "the release classifier/runner itself",
     ),
     (re.compile(r"^scripts/"), "shared script (not a per-exercise generator)"),
@@ -242,6 +247,41 @@ _SHARED_PATTERNS: list[tuple[re.Pattern[str], str]] = [
 PUBLISHED_TOP_LEVEL_PAGES = ("intro", "contents", "resources", "references")
 
 
+_PATH_TO_EXERCISE_CACHE: dict[str, int] | None = None
+
+
+def _path_to_exercise(path: str) -> int | None:
+    """WP70: every exercise-scoped path (generator, reference notebook,
+    test file, JupyterLite template/portable copy, download, transition
+    page, browser spec), for every exercise registered in
+    book/config/exercise_manifest.json -- not a hardcoded 0[1-9] regex, so
+    Exercises 10-12 are no longer silently excluded. See
+    scripts/exercise_registry.py."""
+    global _PATH_TO_EXERCISE_CACHE
+    if _PATH_TO_EXERCISE_CACHE is None:
+        _PATH_TO_EXERCISE_CACHE = exercise_registry.path_to_exercise_map()
+    return _PATH_TO_EXERCISE_CACHE.get(path)
+
+
+_EXERCISE_PATH_REASONS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"^scripts/generate_exercise_"), "exercise generator script"),
+    (re.compile(r"^scripts/(compute|reference_notebooks/)"), "exercise reference notebook/support file"),
+    (re.compile(r"^book/chapters/"), "exercise transition page"),
+    (re.compile(r"^book/lite/files/"), "exercise JupyterLite template/portable copy"),
+    (re.compile(r"^book/downloads/"), "exercise portable download"),
+    (re.compile(r"^tests/"), "exercise's own test file"),
+    (re.compile(r"^interactive/e2e-book/exercise-"), "exercise's own JupyterLite browser spec"),
+    (re.compile(r"^interactive/e2e-book/chapter"), "exercise's own transition-page browser spec"),
+]
+
+
+def _exercise_path_reason(path: str) -> str:
+    for pattern, reason in _EXERCISE_PATH_REASONS:
+        if pattern.search(path):
+            return reason
+    return "exercise-scoped file"  # should not happen; every registry path matches one of the above
+
+
 def classify_path(path: str) -> PathClass:
     if path == "WPs" or path.startswith("WPs/"):
         return PathClass(path, "wp_docs", None, "WP report/spec documentation (never read at runtime)")
@@ -251,37 +291,9 @@ def classify_path(path: str) -> PathClass:
         name = match.group(1)
         return PathClass(path, "page", None, "top-level book hub page (prose-fast-pathable)", page=name)
 
-    match = re.fullmatch(r"scripts/generate_exercise_(0[1-9])_(notebook|transition_page)\.py", path)
-    if match:
-        return PathClass(path, "exercise", int(match.group(1)), "exercise generator script")
-
-    match = re.fullmatch(r"scripts/reference_notebooks/exercise_(0[1-9])_reference\.ipynb", path)
-    if match:
-        return PathClass(path, "exercise", int(match.group(1)), "exercise reference notebook")
-
-    match = re.fullmatch(r"book/chapters/chapter_(0[1-9])/exercise_(0[1-9])\.ipynb", path)
-    if match and match.group(1) == match.group(2):
-        return PathClass(path, "exercise", int(match.group(1)), "exercise transition page")
-
-    match = re.fullmatch(r"book/lite/files/exercise_(0[1-9])(?:_portable)?\.ipynb", path)
-    if match:
-        return PathClass(path, "exercise", int(match.group(1)), "exercise JupyterLite template/portable copy")
-
-    match = re.fullmatch(r"book/downloads/chapter_(0[1-9])/exercise_(0[1-9])_portable\.ipynb", path)
-    if match and match.group(1) == match.group(2):
-        return PathClass(path, "exercise", int(match.group(1)), "exercise portable download")
-
-    match = re.fullmatch(r"tests/test_exercise_(0[1-9])_(lite_notebook|reference_execution|transition_page)\.py", path)
-    if match:
-        return PathClass(path, "exercise", int(match.group(1)), "exercise's own test file")
-
-    match = re.fullmatch(r"interactive/e2e-book/exercise-(0[1-9])-lite\.spec\.ts", path)
-    if match:
-        return PathClass(path, "exercise", int(match.group(1)), "exercise's own JupyterLite browser spec")
-
-    match = re.fullmatch(r"interactive/e2e-book/chapter(0[1-9])\.spec\.ts", path)
-    if match:
-        return PathClass(path, "exercise", int(match.group(1)), "exercise's own transition-page browser spec")
+    exercise = _path_to_exercise(path)
+    if exercise is not None:
+        return PathClass(path, "exercise", exercise, _exercise_path_reason(path))
 
     for pattern, reason in _SHARED_PATTERNS:
         if pattern.search(path):
@@ -296,14 +308,10 @@ def classify_path(path: str) -> PathClass:
 
 
 def _generated_notebook_paths(n: int) -> list[str]:
-    nn = f"{n:02d}"
-    return [
-        f"book/lite/files/exercise_{nn}.ipynb",
-        f"book/lite/files/exercise_{nn}_portable.ipynb",
-        f"book/downloads/chapter_{nn}/exercise_{nn}_portable.ipynb",
-        f"book/chapters/chapter_{nn}/exercise_{nn}.ipynb",
-        f"scripts/reference_notebooks/exercise_{nn}_reference.ipynb",
-    ]
+    # WP70: only the categories this exercise actually has (an exercise
+    # with no JupyterLite template, e.g. Exercise 10, is not probed for
+    # one) -- see exercise_registry.ExerciseInfo.generated_notebook_paths.
+    return list(exercise_registry.get_exercise(n).generated_notebook_paths)
 
 
 def _notebook_json_at(ref: str, path: str, repo_root: Path) -> dict | None:

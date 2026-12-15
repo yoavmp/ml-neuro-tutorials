@@ -59,6 +59,9 @@ import re
 import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import exercise_registry  # noqa: E402
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MANIFEST_PATH = REPO_ROOT / "book" / "config" / "exercise_manifest.json"
 BOOK_ROOT = REPO_ROOT / "book"
@@ -92,6 +95,13 @@ def _check_valid_nonempty_notebook(path: Path, errors: list[str], label: str) ->
 
 
 def smoke_check_exercise(n: int, build_dir: Path) -> list[str]:
+    info = exercise_registry.get_exercise(n)
+    if info.jupyterlite_supported:
+        return _smoke_check_jupyterlite_exercise(n, build_dir)
+    return _smoke_check_download_only_exercise(n, info, build_dir)
+
+
+def _smoke_check_jupyterlite_exercise(n: int, build_dir: Path) -> list[str]:
     errors: list[str] = []
     entry = _manifest_entry(n)
     nn = f"{n:02d}"
@@ -109,7 +119,17 @@ def smoke_check_exercise(n: int, build_dir: Path) -> list[str]:
                 f"exercise {n}: transition page does not reference its manifest liteUrl ({entry['liteUrl']!r})"
             )
 
-    lite_template = build_dir / "lite" / "files" / f"exercise_{nn}.ipynb"
+    # WP70 fix: use the manifest's own templateNotebookPath rather than
+    # assuming the flat lite/files/exercise_NN.ipynb convention -- WP60
+    # moved Exercises 3/4's templates to lite/files/v2/exercise_0{3,4}.ipynb
+    # (a fresh JupyterLite contents-path, to avoid colliding with a
+    # returning student's old browser-local saved edits), which this check
+    # had never actually been run against since (smoke_release_routes.py
+    # only runs for the prose/exercise gates, and WP60 shipped via the full
+    # gate) -- caught by WP70's own new tests/test_smoke_release_routes.py
+    # against the real local build, not something WP70 introduced.
+    template_rel = Path(entry["templateNotebookPath"]).relative_to("book")
+    lite_template = build_dir / template_rel
     _check_valid_nonempty_notebook(lite_template, errors, f"exercise {n} JupyterLite template")
 
     # Not book/config/exercise_manifest.json's `fallbackDownloadablePath`
@@ -118,6 +138,50 @@ def smoke_check_exercise(n: int, build_dir: Path) -> list[str]:
     # actual served download URL the transition page links to.
     portable_path = build_dir / "lite" / "files" / f"exercise_{nn}_portable.ipynb"
     _check_valid_nonempty_notebook(portable_path, errors, f"exercise {n} portable download")
+
+    return errors
+
+
+def _smoke_check_download_only_exercise(n: int, info: "exercise_registry.ExerciseInfo", build_dir: Path) -> list[str]:
+    """WP70: an exercise with no JupyterLite wiring (currently only
+    Exercise 10 -- PyTorch has no wheel for this course's pinned Pyodide
+    build) is never built as a chapter_NN/exercise_NN JupyterLite
+    transition page, and its portable download is served directly from
+    the repository on `main` via raw.githubusercontent.com/Colab's GitHub
+    loader -- book/downloads/ is excluded from the Sphinx build entirely
+    (book/_config.yml's exclude_patterns), so there is no built artifact
+    for it under --build-dir at all. Instead: check the exercise's own
+    chapter page (found by its single committed .md file -- not assumed
+    to be named "placeholder", so a future download-only exercise needs no
+    code change here) was published and references its download, and
+    check the actual notebook file committed in the repository (what
+    raw.githubusercontent.com actually serves) is valid, non-empty
+    notebook JSON."""
+    errors: list[str] = []
+    nn = f"{n:02d}"
+    chapter_dir = BOOK_ROOT / "chapters" / f"chapter_{nn}"
+    md_pages = sorted(chapter_dir.glob("*.md")) if chapter_dir.is_dir() else []
+    if len(md_pages) != 1:
+        errors.append(
+            f"exercise {n}: expected exactly one chapter page (*.md) under {chapter_dir}, found {len(md_pages)}"
+        )
+        return errors
+    page_name = md_pages[0].stem
+    page_html = build_dir / "chapters" / f"chapter_{nn}" / f"{page_name}.html"
+    if not page_html.is_file():
+        errors.append(f"exercise {n}: page not published at {page_html}")
+    else:
+        html = page_html.read_text(encoding="utf-8", errors="replace")
+        if not html.strip():
+            errors.append(f"exercise {n}: published page at {page_html} is empty")
+        for portable_rel in info.portable_notebooks:
+            if portable_rel.rsplit("/", 1)[-1] not in html:
+                errors.append(f"exercise {n}: page does not reference its own portable notebook ({portable_rel})")
+
+    for portable_rel in info.portable_notebooks:
+        _check_valid_nonempty_notebook(
+            REPO_ROOT / portable_rel, errors, f"exercise {n} portable download (repository copy)"
+        )
 
     return errors
 
