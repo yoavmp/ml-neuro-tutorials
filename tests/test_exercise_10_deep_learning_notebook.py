@@ -50,6 +50,8 @@ QUESTION_IDS = {
     "q-train-only-scaling",
     "q-overfitting-earlystop",
     "q-test-set-choices",
+    "q-overfitting-evidence",
+    "q-training-loss-generalization",
 }
 
 SECTION_TITLES = [
@@ -57,8 +59,9 @@ SECTION_TITLES = [
     "## 2. Hold-Out Design and Tensors",
     "## 3. Build a Fully Connected Network",
     "## 4. Train and Validate",
-    "## 5. Final Evaluation and Comparison",
-    "## 6. Interpretation and Limits",
+    "## 5. Does a Larger Network Perform Better?",
+    "## 6. Final Evaluation and Comparison",
+    "## 7. Interpretation and Limits",
 ]
 
 ENGINEERING_VOCAB = ("schema", "payload", "artifact", "manifest", "wp58", "fixture", "canonical recipe")
@@ -68,12 +71,12 @@ ENGINEERING_VOCAB = ("schema", "payload", "artifact", "manifest", "wp58", "fixtu
 # student notebook's blanks.
 SOLUTION_PHRASES = [
     "torch.tensor(X_train_s, dtype=torch.float32)",
-    "torch.utils.data.TensorDataset(X_train_t, y_train_t)",
-    "torch.utils.data.DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)",
+    "TensorDataset(X_train_t, y_train_t)",
+    "DataLoader(train_dataset, batch_size=BATCH_SIZE, shuffle=True)",
     "nn.Linear(input_dim, hidden1)",
     "nn.Linear(hidden1, hidden2)",
-    "self.act1(self.fc1(x))",
-    "self.act2(self.fc2(x))",
+    "self.drop1(self.act1(self.fc1(x)))",
+    "self.drop2(self.act2(self.fc2(x)))",
     "return self.fc3(x)",
     "logits = model(xb)",
     "loss = loss_fn(logits, yb)",
@@ -103,11 +106,11 @@ class ExerciseTenDeepLearningStudentNotebook(unittest.TestCase):
         first = _src(self.cells[0]).strip()
         self.assertEqual(first, "# Exercise 10: Deep Learning")
 
-    def test_what_this_notebook_covers_has_six_numbered_items_matching_sections(self):
+    def test_what_this_notebook_covers_has_seven_numbered_items_matching_sections(self):
         idx = next(i for i, c in enumerate(self.cells) if "What this notebook covers" in _src(c))
         text = _src(self.cells[idx])
         numbered = [line for line in text.splitlines() if re.match(r"^\d+\.\s", line.strip())]
-        self.assertEqual(len(numbered), 6)
+        self.assertEqual(len(numbered), 7)
 
     def test_all_section_headings_present_in_order(self):
         positions = []
@@ -147,7 +150,7 @@ class ExerciseTenDeepLearningStudentNotebook(unittest.TestCase):
         )
 
     def test_architecture_parenthesis_is_short(self):
-        self.assertIn("(128 units, then 32 units)", self.joined)
+        self.assertIn("(64 units, then 32 units)", self.joined)
         self.assertNotIn("chosen, along with the learning", self.joined)
 
     def test_conditional_torch_install_cell_present_once(self):
@@ -184,7 +187,7 @@ class ExerciseTenDeepLearningStudentNotebook(unittest.TestCase):
                 for phrase in SOLUTION_PHRASES:
                     self.assertNotIn(phrase, src, f"student blank leaks solution phrase: {phrase!r}")
 
-    def test_six_show_question_calls_present(self):
+    def test_eight_show_question_calls_present(self):
         calls = re.findall(r'show_question\("([^"]+)"\)', self.joined)
         for qid in QUESTION_IDS:
             self.assertIn(f'show_question("{qid}")', self.joined)
