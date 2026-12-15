@@ -104,11 +104,74 @@ class PathClassification(unittest.TestCase):
         # wp22's cross-chapter dark-mode spec touches every exercise at once -- never exercise-scoped.
         self.assertEqual(classify_path("interactive/e2e-book/wp22-cross-chapter-dark-mode.spec.ts").kind, "shared")
 
-    def test_legacy_exercise_paths_are_not_fast_pathed(self):
-        # Exercises 10-12 stay legacy/unpublished (WP52 migrated Exercise 9) --
-        # WP50 does not optimize their gate.
+    def test_legacy_exercise_10_notebook_is_not_exercise_scoped(self):
+        # book/chapters/chapter_10/exercise_10.ipynb is the preserved WP38/
+        # WP38R legacy notebook, deliberately untouched and unpublished --
+        # distinct from the real, published Exercise 10 ("Deep Learning",
+        # WP58/WP59/WP69) at book/downloads/chapter_10/
+        # exercise_10_deep_learning_portable.ipynb, which WP70's registry
+        # *does* scope to exercise 10 (see test_exercise_10_own_paths_are_
+        # exercise_scoped below). This legacy path must never be claimed by
+        # either -- a change to it still forces the full gate.
         c = classify_path("book/chapters/chapter_10/exercise_10.ipynb")
-        self.assertIn(c.kind, ("shared",))
+        self.assertEqual(c.kind, "shared")
+
+    def test_exercise_10_own_paths_are_exercise_scoped(self):
+        # WP70: Exercise 10 ("Deep Learning") has no JupyterLite template by
+        # design (PyTorch has no wheel for this course's pinned Pyodide
+        # build), and its generator/reference/test files deviate from the
+        # exercise_NN_* naming convention -- both handled via its
+        # manifest "customPaths" override (see scripts/exercise_registry.py).
+        for path in (
+            "scripts/generate_exercise_10_deep_learning_notebook.py",
+            "scripts/reference_notebooks/exercise_10_deep_learning_reference.ipynb",
+            "tests/test_exercise_10_deep_learning_notebook.py",
+            "book/downloads/chapter_10/exercise_10_deep_learning_portable.ipynb",
+        ):
+            self.assertEqual(classify_path(path).exercise, 10, path)
+
+    def test_exercise_11_and_12_own_paths_are_exercise_scoped(self):
+        # WP70: Exercises 11 and 12 are fully migrated/published (WP57,
+        # WP61D) but were never added to the old 0[1-9]-only pattern list --
+        # any change to their own files silently forced the full gate.
+        for n in (11, 12):
+            nn = f"{n:02d}"
+            for path in (
+                f"scripts/generate_exercise_{nn}_notebook.py",
+                f"scripts/generate_exercise_{nn}_transition_page.py",
+                f"scripts/reference_notebooks/exercise_{nn}_reference.ipynb",
+                f"tests/test_exercise_{nn}_lite_notebook.py",
+                f"tests/test_exercise_{nn}_reference_execution.py",
+                f"tests/test_exercise_{nn}_transition_page.py",
+                f"book/lite/files/exercise_{nn}.ipynb",
+                f"book/lite/files/exercise_{nn}_portable.ipynb",
+                f"book/downloads/chapter_{nn}/exercise_{nn}_portable.ipynb",
+                f"book/chapters/chapter_{nn}/exercise_{nn}.ipynb",
+                f"interactive/e2e-book/exercise-{nn}-lite.spec.ts",
+            ):
+                self.assertEqual(classify_path(path).exercise, n, path)
+
+    def test_exercise_09_extra_support_files_are_exercise_scoped(self):
+        # Previously fell through to "shared script"/"shared Python test"
+        # even before WP70 (the old 0[1-9] regexes never covered these
+        # non-standard filenames either) -- fixed alongside the 10/11/12 gap.
+        self.assertEqual(classify_path("scripts/compute_exercise_09_svr_benchmark.py").exercise, 9)
+        self.assertEqual(classify_path("scripts/reference_notebooks/exercise_09_svr_benchmark.json").exercise, 9)
+        self.assertEqual(classify_path("tests/test_exercise_09_svr_benchmark.py").exercise, 9)
+
+    def test_exercise_07_explorer_cache_is_exercise_scoped(self):
+        self.assertEqual(classify_path("scripts/generate_exercise_07_explorer_cache.py").exercise, 7)
+        self.assertEqual(classify_path("tests/test_exercise_07_explorer_cache.py").exercise, 7)
+
+    def test_exercise_03_and_04_v2_lite_templates_are_exercise_scoped(self):
+        # WP60 moved Exercises 3/4's JupyterLite templates to a v2/
+        # subdirectory; the pre-WP70 0[1-9] regex never matched that path,
+        # so a change there always forced the full gate. Fixed via a
+        # customPaths.liteNotebooks override on their manifest entries.
+        self.assertEqual(classify_path("book/lite/files/v2/exercise_03.ipynb").exercise, 3)
+        self.assertEqual(classify_path("book/lite/files/v2/exercise_04.ipynb").exercise, 4)
+        self.assertEqual(classify_path("book/lite/files/exercise_03_portable.ipynb").exercise, 3)
+        self.assertEqual(classify_path("book/lite/files/exercise_04_portable.ipynb").exercise, 4)
 
     def test_truly_unknown_path(self):
         self.assertEqual(classify_path("some/brand/new/surface.txt").kind, "unknown")
@@ -239,58 +302,61 @@ class ClassifyPureGateDecisions(unittest.TestCase):
         self.assertEqual(result.gate, GATE_SKIP)
 
     def test_prose_only_single_exercise(self):
-        changed = [ChangedPath("M", "book/lite/files/exercise_03.ipynb")]
+        # exercise 5 (not 3/4): those two have a customPaths.liteNotebooks
+        # override (WP70, the v2/ subdirectory) that would make this
+        # arbitrary flat-path fixture not resolve to them anymore.
+        changed = [ChangedPath("M", "book/lite/files/exercise_05.ipynb")]
         result = classify(
             base=TRUSTWORTHY_BASE,
             head_ref="HEAD",
             raw_changed=changed,
             repo_root=Path("."),
-            prose_checker=_stub_prose_checker({3: True}),
+            prose_checker=_stub_prose_checker({5: True}),
         )
         self.assertEqual(result.gate, GATE_PROSE)
-        self.assertEqual(result.exercises, [3])
+        self.assertEqual(result.exercises, [5])
 
     def test_code_level_change_single_exercise(self):
-        changed = [ChangedPath("M", "book/lite/files/exercise_03.ipynb")]
+        changed = [ChangedPath("M", "book/lite/files/exercise_05.ipynb")]
         result = classify(
             base=TRUSTWORTHY_BASE,
             head_ref="HEAD",
             raw_changed=changed,
             repo_root=Path("."),
-            prose_checker=_stub_prose_checker({3: False}),
+            prose_checker=_stub_prose_checker({5: False}),
         )
         self.assertEqual(result.gate, GATE_EXERCISE)
-        self.assertEqual(result.exercises, [3])
+        self.assertEqual(result.exercises, [5])
 
     def test_two_exercises_both_prose_take_the_union_and_stay_prose(self):
         changed = [
             ChangedPath("M", "book/lite/files/exercise_01.ipynb"),
-            ChangedPath("M", "book/lite/files/exercise_04.ipynb"),
+            ChangedPath("M", "book/lite/files/exercise_06.ipynb"),
         ]
         result = classify(
             base=TRUSTWORTHY_BASE,
             head_ref="HEAD",
             raw_changed=changed,
             repo_root=Path("."),
-            prose_checker=_stub_prose_checker({1: True, 4: True}),
+            prose_checker=_stub_prose_checker({1: True, 6: True}),
         )
         self.assertEqual(result.gate, GATE_PROSE)
-        self.assertEqual(result.exercises, [1, 4])
+        self.assertEqual(result.exercises, [1, 6])
 
     def test_two_exercises_mixed_prose_and_code_escalate_to_exercise_gate(self):
         changed = [
             ChangedPath("M", "book/lite/files/exercise_01.ipynb"),
-            ChangedPath("M", "book/lite/files/exercise_04.ipynb"),
+            ChangedPath("M", "book/lite/files/exercise_06.ipynb"),
         ]
         result = classify(
             base=TRUSTWORTHY_BASE,
             head_ref="HEAD",
             raw_changed=changed,
             repo_root=Path("."),
-            prose_checker=_stub_prose_checker({1: True, 4: False}),
+            prose_checker=_stub_prose_checker({1: True, 6: False}),
         )
         self.assertEqual(result.gate, GATE_EXERCISE)
-        self.assertEqual(result.exercises, [1, 4])
+        self.assertEqual(result.exercises, [1, 6])
 
     def test_shared_config_change_forces_full_gate_even_alongside_exercise_change(self):
         changed = [
@@ -398,6 +464,126 @@ class ClassifyPureGateDecisions(unittest.TestCase):
         self.assertEqual(result.gate, GATE_FULL)
 
 
+class ClassifyWP70ExerciseRegistryGateDecisions(unittest.TestCase):
+    """WP70: the manifest-driven registry replaces the old
+    PUBLISHED_EXERCISE_NUMBERS = range(1, 10) hardcode -- these cover the
+    scenarios WP70's own work order named explicitly."""
+
+    def test_exercise_10_only_change_selects_narrow_exercise_10_gate(self):
+        changed = [ChangedPath("M", "scripts/generate_exercise_10_deep_learning_notebook.py")]
+        result = classify(
+            base=TRUSTWORTHY_BASE, head_ref="HEAD", raw_changed=changed, repo_root=Path("."),
+            prose_checker=_stub_prose_checker({10: False}),
+        )
+        self.assertEqual(result.gate, GATE_EXERCISE)
+        self.assertEqual(result.exercises, [10])
+
+    def test_exercise_11_only_change_selects_narrow_exercise_11_gate(self):
+        changed = [ChangedPath("M", "book/lite/files/exercise_11.ipynb")]
+        result = classify(
+            base=TRUSTWORTHY_BASE, head_ref="HEAD", raw_changed=changed, repo_root=Path("."),
+            prose_checker=_stub_prose_checker({11: False}),
+        )
+        self.assertEqual(result.gate, GATE_EXERCISE)
+        self.assertEqual(result.exercises, [11])
+
+    def test_exercise_12_only_change_selects_narrow_exercise_12_gate(self):
+        changed = [ChangedPath("M", "tests/test_exercise_12_lite_notebook.py")]
+        result = classify(
+            base=TRUSTWORTHY_BASE, head_ref="HEAD", raw_changed=changed, repo_root=Path("."),
+            prose_checker=_stub_prose_checker({12: False}),
+        )
+        self.assertEqual(result.gate, GATE_EXERCISE)
+        self.assertEqual(result.exercises, [12])
+
+    def test_exercises_1_through_9_retain_existing_narrow_gate_behavior(self):
+        for n in range(1, 10):
+            nn = f"{n:02d}"
+            changed = [ChangedPath("M", f"scripts/generate_exercise_{nn}_notebook.py")]
+            result = classify(
+                base=TRUSTWORTHY_BASE, head_ref="HEAD", raw_changed=changed, repo_root=Path("."),
+                prose_checker=_stub_prose_checker({n: False}),
+            )
+            self.assertEqual(result.gate, GATE_EXERCISE, n)
+            self.assertEqual(result.exercises, [n], n)
+
+    def test_changes_spanning_exercises_10_11_and_12_union_their_narrow_gates(self):
+        changed = [
+            ChangedPath("M", "scripts/generate_exercise_10_deep_learning_notebook.py"),
+            ChangedPath("M", "book/lite/files/exercise_11.ipynb"),
+            ChangedPath("M", "book/chapters/chapter_12/exercise_12.ipynb"),
+        ]
+        result = classify(
+            base=TRUSTWORTHY_BASE, head_ref="HEAD", raw_changed=changed, repo_root=Path("."),
+            prose_checker=_stub_prose_checker({10: True, 11: True, 12: True}),
+        )
+        self.assertEqual(result.gate, GATE_PROSE)
+        self.assertEqual(result.exercises, [10, 11, 12])
+
+    def test_shared_infrastructure_change_still_forces_full_gate(self):
+        changed = [ChangedPath("M", "book/config/exercise_manifest.json")]
+        result = classify(base=TRUSTWORTHY_BASE, head_ref="HEAD", raw_changed=changed, repo_root=Path("."))
+        self.assertEqual(result.gate, GATE_FULL)
+
+    def test_unknown_path_still_forces_full_gate(self):
+        changed = [ChangedPath("M", "some/brand/new/surface.txt")]
+        result = classify(base=TRUSTWORTHY_BASE, head_ref="HEAD", raw_changed=changed, repo_root=Path("."))
+        self.assertEqual(result.gate, GATE_FULL)
+
+    def test_exercise_registry_module_itself_is_shared_not_exercise_scoped(self):
+        # A classifier-infrastructure change always needs the full gate --
+        # never narrowed just because it happens to live under scripts/.
+        self.assertEqual(classify_path("scripts/exercise_registry.py").kind, "shared")
+
+    def test_a_future_registered_exercise_is_classified_correctly(self):
+        # Proves the registry generalizes to a brand-new exercise number
+        # with zero code changes -- only a manifest entry, exactly as
+        # WPs/WP70_CI_EXERCISE_REGISTRY.md documents.
+        import json
+        import tempfile
+
+        import exercise_registry
+
+        manifest = exercise_registry.load_manifest()
+        manifest["exercises"].append({
+            "number": 13,
+            "title": "Future Exercise",
+            "migrationState": "migrated",
+            "legacyStaticPagePath": "chapters/chapter_13/exercise_13.ipynb",
+            "templateNotebookPath": "book/lite/files/exercise_13.ipynb",
+            "browserWorkingCopyName": "exercise_13.ipynb",
+            "liteUrl": "lite/notebooks/index.html?path=exercise_13.ipynb",
+            "templateVersion": 1,
+            "dataAssets": [],
+            "extraPackages": [],
+            "fallbackDownloadablePath": "downloads/chapter_13/exercise_13_portable.ipynb",
+        })
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+            json.dump(manifest, fh)
+            temp_manifest_path = Path(fh.name)
+        try:
+            e13 = exercise_registry.get_exercise(13, manifest_path=temp_manifest_path)
+            self.assertTrue(e13.jupyterlite_supported)
+            self.assertEqual(
+                e13.generator_scripts,
+                ("scripts/generate_exercise_13_notebook.py", "scripts/generate_exercise_13_transition_page.py"),
+            )
+            self.assertEqual(e13.reference_notebooks, ("scripts/reference_notebooks/exercise_13_reference.ipynb",))
+            self.assertEqual(
+                e13.test_files,
+                (
+                    "tests/test_exercise_13_lite_notebook.py",
+                    "tests/test_exercise_13_reference_execution.py",
+                    "tests/test_exercise_13_transition_page.py",
+                ),
+            )
+            self.assertEqual(e13.lite_notebooks, ("book/lite/files/exercise_13.ipynb", "book/lite/files/exercise_13_portable.ipynb"))
+            path_map = exercise_registry.path_to_exercise_map(manifest_path=temp_manifest_path)
+            self.assertEqual(path_map.get("book/lite/files/exercise_13.ipynb"), 13)
+        finally:
+            temp_manifest_path.unlink()
+
+
 class _TempGitRepo:
     """A minimal, disposable git repository for end-to-end classifier tests."""
 
@@ -493,18 +679,21 @@ class ClassifyEndToEndRealGit(unittest.TestCase):
         self.assertEqual(result.gate, GATE_EXERCISE)
 
     def test_two_exercises_one_prose_one_code_end_to_end_unions_and_escalates(self):
+        # exercise 6 (not 3/4): those two have a customPaths.liteNotebooks
+        # override (WP70, the v2/ subdirectory) that _minimal_notebook_set's
+        # flat-path fixture does not write to.
         _minimal_notebook_set(self.repo, 1, md_text="Hello", code_text="x = 1")
-        _minimal_notebook_set(self.repo, 4, md_text="Hello", code_text="y = 1")
+        _minimal_notebook_set(self.repo, 6, md_text="Hello", code_text="y = 1")
         base_sha = self.repo.commit_all("base")
         _minimal_notebook_set(self.repo, 1, md_text="Hello, world", code_text="x = 1")  # prose
-        _minimal_notebook_set(self.repo, 4, md_text="Hello", code_text="y = 2")  # code
+        _minimal_notebook_set(self.repo, 6, md_text="Hello", code_text="y = 2")  # code
         head_sha = self.repo.commit_all("mixed change")
 
         result = classify_release(self.repo.root, head_ref=head_sha, explicit_base=base_sha)
         self.assertEqual(result.gate, GATE_EXERCISE)
-        self.assertEqual(result.exercises, [1, 4])
+        self.assertEqual(result.exercises, [1, 6])
         self.assertTrue(result.prose_detail[1][0])
-        self.assertFalse(result.prose_detail[4][0])
+        self.assertFalse(result.prose_detail[6][0])
 
     def test_shared_path_change_end_to_end_is_full_gate(self):
         _minimal_notebook_set(self.repo, 1, md_text="Hello", code_text="x = 1")
