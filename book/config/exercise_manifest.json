@@ -232,13 +232,16 @@
           "scripts/reference_notebooks/exercise_10_deep_learning_reference.ipynb"
         ],
         "testFiles": [
-          "tests/test_exercise_10_deep_learning_notebook.py"
+          "tests/test_exercise_10_deep_learning_notebook.py",
+          "tests/test_exercise_10_deep_learning_scenarios.py"
         ],
         "portableNotebooks": [
           "book/downloads/chapter_10/exercise_10_deep_learning_portable.ipynb"
         ],
         "transitionPages": [],
-        "expensiveTestFiles": [],
+        "expensiveTestFiles": [
+          "tests/test_exercise_10_deep_learning_scenarios.py"
+        ],
         "expensiveGeneratorScripts": []
       }
     },

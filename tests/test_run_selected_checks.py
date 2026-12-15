@@ -29,10 +29,16 @@ class PretestCommandsExercise10(unittest.TestCase):
     named test file -- pretest_commands must not assume the standard
     exercise_NN_* file set exists."""
 
-    def test_same_commands_for_both_gates(self):
+    def test_structural_test_runs_on_both_gates_but_scenarios_test_only_on_exercise_gate(self):
+        # WP71: test_exercise_10_deep_learning_scenarios.py needs network +
+        # PyTorch, so (like every exercise's *_reference_execution.py) it
+        # is registered as expensive -- prose and exercise gates now
+        # legitimately differ for Exercise 10.
         prose = _flat(pretest_commands([10], GATE_PROSE))
         exercise = _flat(pretest_commands([10], GATE_EXERCISE))
-        self.assertEqual(prose, exercise)
+        self.assertTrue(any("test_exercise_10_deep_learning_notebook.py" in c for c in prose))
+        self.assertFalse(any("test_exercise_10_deep_learning_scenarios.py" in c for c in prose))
+        self.assertTrue(any("test_exercise_10_deep_learning_scenarios.py" in c for c in exercise))
 
     def test_runs_its_own_generator_and_test_file(self):
         cmds = _flat(pretest_commands([10], GATE_EXERCISE))
