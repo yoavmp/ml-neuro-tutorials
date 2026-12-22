@@ -163,6 +163,7 @@ SETUP_SOURCE_TEMPLATE = '''
 import sys
 import random
 import warnings
+import inspect
 
 warnings.filterwarnings("ignore", message=r"The (width|height|x|y) parameter as float was deprecated")
 
@@ -181,8 +182,29 @@ import pandas as pd
 import matplotlib.pyplot as plt
 import ipywidgets as widgets
 from IPython.display import display, HTML
+from sklearn.manifold import MDS
 
 CATEGORIES = {categories_literal}
+
+
+def make_mds():
+    """2-D metric MDS over a precomputed dissimilarity matrix, built for
+    whichever scikit-learn constructor API is installed -- Colab and
+    JupyterLite can run different scikit-learn versions, and the MDS
+    constructor's keyword arguments changed in scikit-learn 1.8 (older
+    versions reject the `init` keyword outright). Detected via
+    inspect.signature rather than a version-string comparison, so this
+    keeps working across future scikit-learn releases too.
+    """
+    if "init" in inspect.signature(MDS.__init__).parameters:
+        # scikit-learn >= 1.8: `dissimilarity` was renamed `metric`, and
+        # `init` is a new, explicit knob (default changed across 1.8/1.9/
+        # 1.10 -- pinned here rather than left to the installed default).
+        return MDS(n_components=2, metric="precomputed", random_state=0, n_init=4, init="random")
+    # scikit-learn < 1.8: no `init` parameter exists yet; `metric` meant
+    # metric-vs-non-metric MDS (default True is what we want here), and
+    # the dissimilarity selector was spelled `dissimilarity`, not `metric`.
+    return MDS(n_components=2, dissimilarity="precomputed", random_state=0, n_init=4)
 
 _HAXBY_RSA_FALLBACK_URL = (
     "https://raw.githubusercontent.com/yoavmp/ml-neuro-tutorials/main/"
@@ -770,10 +792,8 @@ Given, ready-to-run:
         ),
         code(
             """
-from sklearn.manifold import MDS
-
 if "neural_rdm" in globals() and not np.allclose(neural_rdm, 0.0) and neural_rdm.shape == (len(CATEGORIES), len(CATEGORIES)) and np.all(np.isfinite(neural_rdm)):
-    mds = MDS(n_components=2, metric="precomputed", random_state=0, n_init=4, init="random")
+    mds = make_mds()
     coords = mds.fit_transform(neural_rdm)
 
     fig, ax = plt.subplots(figsize=(5.5, 5))
@@ -1084,7 +1104,6 @@ switching the control redraws instantly rather than refitting anything.
             """
 # ---- "Correlation vs. Euclidean distance" -- native interactive activity ----
 from sklearn.metrics import pairwise_distances
-from sklearn.manifold import MDS as _MDS
 
 def _corr_distance_rdm(patterns):
     k = patterns.shape[0]
@@ -1101,7 +1120,7 @@ _DISTANCE_VARIANTS = {
 # Precomputed once up front -- the dropdown below only looks up an
 # already-fitted embedding, never refits MDS on the fly.
 _DISTANCE_EMBEDDINGS = {
-    name: _MDS(n_components=2, metric="precomputed", random_state=0, n_init=4, init="random").fit_transform(rdm)
+    name: make_mds().fit_transform(rdm)
     for name, rdm in _DISTANCE_VARIANTS.items()
 }
 
