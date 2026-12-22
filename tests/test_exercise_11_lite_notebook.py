@@ -258,14 +258,26 @@ class StudentTemplateStructure(unittest.TestCase):
     # -- WP61R author corrections --------------------------------------------
 
     def test_mds_warnings_fixed_via_explicit_parameters_not_suppression(self):
-        # WP61R item 9: every MDS(...) call sets n_init, init, and the
-        # modern metric= spelling explicitly (root-cause fixes for the
-        # three distinct FutureWarnings sklearn's MDS can emit), and no
-        # warnings.filterwarnings call targets any of them.
+        # WP61R item 9: every MDS construction sets n_init and the modern
+        # metric=/init= spelling explicitly on the >=1.8 scikit-learn path
+        # (root-cause fixes for the three distinct FutureWarnings sklearn's
+        # MDS can emit), and no warnings.filterwarnings call targets any of
+        # them. WP72: both MDS instantiations now go through the single
+        # make_mds() helper (hidden setup cell) instead of repeating the
+        # constructor call, so each of these now appears exactly once
+        # (inside make_mds), not twice -- the two call sites just read
+        # make_mds(). WP72 also intentionally reintroduces
+        # dissimilarity="precomputed" as make_mds()'s pre-1.8 fallback
+        # branch (detected via inspect.signature, never hit on a >=1.8
+        # scikit-learn): a real compatibility fix, not a reintroduction of
+        # the FutureWarning this test guards against.
+        self.assertEqual(self.code.count("def make_mds()"), 1)
+        self.assertEqual(self.code.count("mds = make_mds()"), 1)
+        self.assertEqual(self.code.count("make_mds().fit_transform(rdm)"), 1)
         self.assertEqual(self.code.count("n_init=4"), 2)
-        self.assertEqual(self.code.count('init="random"'), 2)
-        self.assertEqual(self.code.count('metric="precomputed"'), 2)
-        self.assertNotIn('dissimilarity="precomputed"', self.code)
+        self.assertEqual(self.code.count('init="random"'), 1)
+        self.assertEqual(self.code.count('metric="precomputed"'), 1)
+        self.assertEqual(self.code.count('dissimilarity="precomputed"'), 1)
         self.assertNotIn("dissimilarity.*deprecated", self.code)
         self.assertNotIn("default value of `init`", self.code)
 
