@@ -233,8 +233,11 @@ test.describe("Exercise 11 — JupyterLite notebook, untouched template", () => 
     // WP61R item 9/15: neither MDS cell prints a FutureWarning, even on
     // the untouched template (the given Section 3 scatter stays on its
     // "Not complete yet" branch, and the distance-metric activity's own
-    // precompute still runs unconditionally).
-    await assertCellOutputHasNoMdsWarning(page, "mds = MDS(n_components=2");
+    // precompute still runs unconditionally). WP72: both MDS(...)
+    // instantiations now go through the shared make_mds() helper (hidden
+    // setup cell), so "mds = MDS(n_components=2" no longer appears in
+    // this cell's source -- "mds = make_mds()" does.
+    await assertCellOutputHasNoMdsWarning(page, "mds = make_mds()");
     await assertCellOutputHasNoMdsWarning(page, "_distance_dd = widgets.Dropdown");
   });
 
@@ -296,8 +299,8 @@ test.describe("Exercise 11 — JupyterLite notebook, teacher-completed path", ()
     // during the initial Run All Cells (before this blank was filled) and
     // must now recover the documented real result, not stay stuck on their
     // "not complete yet" message, and must still print no MDS warning.
-    await runCell(page, "mds = MDS(n_components=2");
-    await assertCellOutputHasNoMdsWarning(page, "mds = MDS(n_components=2");
+    await runCell(page, "mds = make_mds()");
+    await assertCellOutputHasNoMdsWarning(page, "mds = make_mds()");
     await runCell(page, "face_hypothesis_rdm = np.array(");
     const faceExampleRerun = await scrollToVisible(page, "face_hypothesis_rdm = np.array(");
     await expect(faceExampleRerun.locator(".jp-OutputArea-output").last()).toContainText("face_match_r = 0.247");
