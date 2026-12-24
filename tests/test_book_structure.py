@@ -61,10 +61,11 @@ class Toc(unittest.TestCase):
 
     def test_exercises_one_through_nine_eleven_and_twelve_are_published_in_order(self):
         # WP49/WP52 published Exercises 1-9. WP57/WP57R added Exercise 12
-        # (WPs/reports/WP57_RELEASE_REPORT.md). This release (WP61/WP61R,
-        # WP61D, see WPs/reports/WP61D_REPORT.md) adds Exercise 11, after
-        # Exercise 10's own titled placeholder/download stub (see the
-        # tests below) -- all in toctree order.
+        # (WPs/reports/WP57_RELEASE_REPORT.md). WP61/WP61R/WP61D added
+        # Exercise 11 as an active JupyterLite notebook; WP73
+        # (WPs/WP73_EXERCISE_11_EMBEDDINGS_CNN_RSA_COLAB_MIGRATION.md) moved
+        # it to the same Colab/local-only download pattern as Exercise 10
+        # instead -- all still in toctree order.
         sections = self.toc["chapters"][0]["sections"]
         files = [s["file"] for s in sections]
         expected = [f"chapters/chapter_{n:02d}/exercise_{n:02d}" for n in range(1, 10)]
@@ -74,7 +75,7 @@ class Toc(unittest.TestCase):
             "chapters/chapter_12/exercise_12",
         ]
         self.assertEqual(files, expected)
-        for n in list(range(1, 10)) + [11, 12]:
+        for n in list(range(1, 10)) + [12]:
             self.assertTrue((BOOK / "chapters" / f"chapter_{n:02d}" / f"exercise_{n:02d}.ipynb").exists())
 
     def test_exercise_10_legacy_notebook_preserved_but_not_published(self):
@@ -88,18 +89,22 @@ class Toc(unittest.TestCase):
         self.assertNotIn("chapters/chapter_10/exercise_10", files)
         self.assertTrue((BOOK / "chapters" / "chapter_10" / "exercise_10.ipynb").exists())
 
-    def test_exercise_11_is_published_as_an_active_jupyterlite_notebook(self):
-        # This release (WP61/WP61R, WP61D) replaces Exercise 11's titled
-        # "coming later" placeholder stub with a short transition page
-        # (mirroring Exercises 1-9/12's own treatment): the real lesson
-        # lives in book/lite/files/exercise_11.ipynb; this book page just
-        # links to it and to its downloadable copy.
-        text = (BOOK / "chapters" / "chapter_11" / "exercise_11.ipynb").read_text(encoding="utf-8")
-        self.assertIn("# Exercise 11: Embeddings and RSA", text)
+    def test_exercise_11_is_published_as_a_colab_local_download_page(self):
+        # WP73: Exercise 11 moved from an active JupyterLite notebook (it
+        # adds a PyTorch/ResNet-18 embeddings section, which has no
+        # Pyodide wheel either) to the same Colab/local-Jupyter-only
+        # download pattern as Exercise 10 -- see
+        # WPs/WP73_EXERCISE_11_EMBEDDINGS_CNN_RSA_COLAB_MIGRATION.md.
+        text = (BOOK / "chapters" / "chapter_11" / "exercise_11.md").read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("# Exercise 11: Embeddings and RSA"))
         self.assertNotIn("will be added", text)
-        self.assertIn("lite/notebooks/index.html?path=exercise_11.ipynb", text)
-        self.assertIn("lite/files/exercise_11_portable.ipynb", text)
-        self.assertFalse((BOOK / "chapters" / "chapter_11" / "exercise_11.md").exists())
+        self.assertIn("Colab or ordinary local Jupyter", text)
+        self.assertIn("not available through this course's", text)
+        self.assertIn("in-browser JupyterLite launcher", text)
+        self.assertIn("exercise_11_portable.ipynb", text)
+        self.assertIn("colab.research.google.com/github/yoavmp/ml-neuro-tutorials", text)
+        self.assertNotIn("lite/notebooks", text)
+        self.assertFalse((BOOK / "chapters" / "chapter_11" / "exercise_11.ipynb").exists())
 
     def test_exercise_10_is_published_as_a_colab_local_download_page(self):
         # WP59: Exercise 10's slot is no longer a "coming later" stub --

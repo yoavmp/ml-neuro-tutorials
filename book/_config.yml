@@ -59,12 +59,14 @@ exclude_patterns:
   # Exercise 10's own from-scratch "Deep Learning" notebook as a
   # Colab/local-Jupyter-only download; its book page keeps the
   # chapters/chapter_10/placeholder.md filename (minimal diff) but its
-  # content is no longer the "coming later" stub -- see that file. This
-  # release (WP61/WP61R, WP61D, see WPs/reports/WP61D_REPORT.md) publishes
-  # Exercise 11 the same way as Exercise 12: a short transition page
-  # (scripts/generate_exercise_11_transition_page.py, replacing the old
-  # "coming later" placeholder stub chapters/chapter_11/exercise_11.md)
-  # pointing at the real lesson in book/lite/files/exercise_11.ipynb.
+  # content is no longer the "coming later" stub -- see that file. WP61/
+  # WP61R/WP61D originally published Exercise 11 the same way as Exercise
+  # 12: a short transition page pointing at an active JupyterLite
+  # notebook. WP73 (WPs/WP73_EXERCISE_11_EMBEDDINGS_CNN_RSA_COLAB_MIGRATION.md)
+  # moves Exercise 11 to the same Colab/local-Jupyter-only pattern as
+  # Exercise 10 instead (it adds a PyTorch/ResNet-18 embeddings section,
+  # which has no JupyterLite/Pyodide wheel either): its book page is now
+  # chapters/chapter_11/exercise_11.md, mirroring chapter_10/placeholder.md.
   - chapters/chapter_10/exercise_10.ipynb
   # Only the real, preserved legacy Exercise 10 notebook is excluded (kept
   # for later redesign, never published, not re-executed by this build's

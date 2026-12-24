@@ -1,78 +1,59 @@
 #!/usr/bin/env python3
-"""Generate Exercise 11's JupyterLite template, portable copy, and reference.
+"""Generate Exercise 11's Colab/local-only notebook and reference copy.
 
-WP61: build Exercise 11 ("Embeddings and Representational Similarity
-Analysis") from a titled placeholder stub into a real, active notebook,
-following scripts/generate_exercise_09_notebook.py's exact shape (hidden
-setup cell, show_question() answer-key hiding, Blank-tagged student tasks,
-native ipywidgets/Matplotlib activities, generous sanity-check tolerances).
+WP61/WP61R/WP61D built and released Exercise 11 ("Embeddings and
+Representational Similarity Analysis") as a JupyterLite notebook on real
+Haxby et al. (2001) fMRI data: a neural RDM from pairwise correlation
+distances between category response patterns, a 2-D MDS embedding of that
+RDM, and a comparison against two predeclared category hypotheses. WP72
+kept it running across scikit-learn's MDS API change.
 
-**WP61D releases this generator's outputs to production**, following the
-WP51->WP52, WP57->WP57 release, WP58->WP59 pattern this repo already uses:
-book/_toc.yml, book/config/exercise_manifest.json, and
-book/chapters/chapter_11/exercise_11.ipynb (a short transition page, see
-scripts/generate_exercise_11_transition_page.py, replacing the old titled
-placeholder stub exercise_11.md) now wire this notebook into the published
-site, with a real downloadable portable copy at
-book/downloads/chapter_11/exercise_11_portable.ipynb.
+**WP73 redesigns this notebook around a second kind of embedding: a real
+pretrained CNN's (ResNet-18/ImageNet) representation of the Haxby visual
+stimuli**, and migrates the whole exercise to Colab/local-Jupyter-only,
+following `scripts/generate_exercise_10_deep_learning_notebook.py`'s own
+established pattern (PyTorch has no Pyodide wheel -- WP58's own Gate A
+finding, unchanged here). MDS is removed entirely (no `sklearn.manifold`
+import, no `make_mds()`, no embedding scatter plot, anywhere in this file
+or its outputs). See WPs/WP73_EXERCISE_11_EMBEDDINGS_CNN_RSA_COLAB_MIGRATION.md
+for the full work order and its Gate A dataset audit.
 
-Content: this is the first course notebook built on real fMRI data. Subject
-2 of Haxby et al. (2001)'s visual-object-category dataset (nilearn's own
-documented default subject) is reduced, by a separate offline, maintainer-
-only script (scripts/export_haxby_rsa_data.py), to one ventral-temporal
-voxel-response pattern per stimulus category per run -- 12 runs x 8
-categories x 464 voxels, book/lite/files/data/haxby_rsa_patterns.csv. This
-notebook teaches representational similarity analysis (RSA) on that small,
-already-prepared export: a neural representational dissimilarity matrix
-(RDM) from pairwise correlation distances between category patterns, a 2-D
-MDS embedding of that RDM, and a comparison against two predeclared
-category hypotheses (face vs. other; animate vs. inanimate, with scrambled
-pictures excluded from the animacy comparison since they carry no animacy
-at all). Two native ipywidgets/Matplotlib activities: (A) toggle between
-correlation and Euclidean distance and see the resulting RDM/embedding
-change; (B) assign the 7 non-scrambled categories into two groups and see
-the resulting hypothesis RDM's descriptive match to the real neural RDM --
-explicitly labeled exploration, since optimizing a grouping against the
-same data it is then scored against is not an independent test.
+**Gate A, in brief (full audit in the WP doc):** the original Haxby visual
+stimuli (`nilearn.datasets.fetch_haxby(subjects=[], fetch_stimuli=True)`,
+~10 MB, no fMRI) are 400x400 grayscale JPEGs under 7 named directories
+(`bottles/cats/chairs/faces/houses/scissors/shoes`, 48 images each except
+`shoes` with 47) plus `controls/scrambled_*/` (7 subfolders, 328 images
+total). This course's own already-exported neural condition labels are
+exactly `bottle, cat, chair, face, house, scissors, scrambledpix, shoe` --
+confirming `controls/scrambled_*` (pooled) is the real stimulus source for
+the `scrambledpix` condition. All eight categories are therefore kept
+throughout, including every CNN comparison -- the spec's 7-category
+fallback was not needed.
 
-WP61R (author review of the WP61 build) removed the split-half (odd run
-vs. even run) reliability section entirely -- its code, blank, check,
-question, and every dependent reference/section number -- along with the
-separate condition-order checked question; a short note on matching
-category order before comparing two RDMs stays in Section 2 without a quiz
-attached. WP61R also fixed two latent bugs matching WP61's own "an
-untouched blank shouldn't silently look complete" pattern: the Section 2
-heatmap-plot cell and the Section 3 MDS cell now both guard against an
-all-zero (unfilled) `neural_rdm`, not just the check cell and the
-face-hypothesis example WP61 already guarded. See WP61R_REPORT.md for the
-full list of author-requested wording/structure changes.
-
-Numbers verified directly against book/lite/files/data/haxby_rsa_patterns.csv
-(built by scripts/export_haxby_rsa_data.py --refresh; see its own docstring
-and book/lite/files/data/haxby_rsa_patterns.manifest.json for the full
-extraction method, provenance, and checksum) before writing a single
-generator line -- see the WP61 report for every verification command.
-Headline results (correlation-distance RDM, category patterns averaged
-across all 12 runs unless noted; unchanged by WP61R, which touched wording
-and structure only, never the extraction or any measured value):
-  Neural RDM distances range from 0.426 (bottle-shoe, the most similar pair)
-    to 1.124 (cat-scrambledpix, the least similar pair); diagonal is exactly
-    0, matrix is exactly symmetric (both guaranteed by construction, not
-    independently "discovered").
-  Face-vs-other-categories model RDM match: r = 0.247 -- weak-positive, not
-    the strongest result in this notebook; reported honestly rather than
-    omitted or re-derived to look stronger.
-  Animate-vs-inanimate model RDM match (scrambled excluded, 7x7 sub-RDM):
-    r = 0.446 -- moderate, clearly the stronger of the two predeclared
-    hypotheses here, consistent with face/cat (the two animate categories)
-    having one of the lowest pairwise distances (0.440) in the whole RDM.
+Section numbering changed by this WP: Section 3 ("A 2-D Embedding of the
+RDM", all MDS) is removed outright; the old Section 4 (category
+hypotheses) is now Section 3; the old Section 5 (interpretation, plus the
+correlation-vs-Euclidean activity, redesigned here with no MDS/scatter) is
+now Section 4; a new Section 5 ("Embeddings: Comparing Brains and Neural
+Networks") is added. Section 1 gains a stimulus-download step and a
+category-image grid. Every RDM heatmap in this notebook (old and new) now
+draws thin black borders between cells. Cell ids keep this generator's
+original `wp61-*` numbering scheme throughout, including new cells --
+`scripts/generate_exercise_10_deep_learning_notebook.py` set this
+precedent (WP69's substantial additions to WP58's generator kept the
+original `wp58-*` prefix) and this generator follows it rather than mixing
+two id schemes in one file.
 
 Outputs:
-  book/lite/files/exercise_11.ipynb                    (--student, JupyterLite)
   book/downloads/chapter_11/exercise_11_portable.ipynb (--student, Colab/local)
-  book/lite/files/exercise_11_portable.ipynb           (--student, same file,
-                                                          served copy)
   scripts/reference_notebooks/exercise_11_reference.ipynb (--reference)
+
+No JupyterLite output is built by this generator any more (previously
+book/lite/files/exercise_11.ipynb and .../exercise_11_portable.ipynb --
+both deleted by this WP; book/lite/files/data/haxby_rsa_patterns.csv and
+its manifest stay, since load_haxby_rsa_table()'s public-fallback URL
+still points at that path for any environment without the sibling file,
+Colab included -- unrelated to the Lite kernel itself).
 
 Modes:
   --write   regenerate the selected output(s) on disk.
@@ -93,22 +74,33 @@ from nbformat.v4 import new_code_cell, new_markdown_cell, new_notebook
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DATA_SIDECAR = REPO_ROOT / "book" / "lite" / "files" / "data" / "haxby_rsa_patterns.manifest.json"
 
-LITE_TEMPLATE_PATH = REPO_ROOT / "book" / "lite" / "files" / "exercise_11.ipynb"
 PORTABLE_PATH = REPO_ROOT / "book" / "downloads" / "chapter_11" / "exercise_11_portable.ipynb"
-LITE_FILES_PORTABLE_COPY_PATH = REPO_ROOT / "book" / "lite" / "files" / "exercise_11_portable.ipynb"
 REFERENCE_PATH = REPO_ROOT / "scripts" / "reference_notebooks" / "exercise_11_reference.ipynb"
 
-TEMPLATE_VERSION = 1
+TEMPLATE_VERSION = 2
 
 KERNELSPEC = {
     "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
     "language_info": {"name": "python"},
-    "wp41": {"exercise": 11, "templateVersion": TEMPLATE_VERSION},
+    "wp61": {"exercise": 11, "templateVersion": TEMPLATE_VERSION, "runtime": "colab-or-local-only"},
 }
 
 ANIMATE_CATEGORIES = {"face", "cat"}
 SCRAMBLED_CATEGORY = "scrambledpix"
 HRF_ONSET_TRS_DROPPED = 2
+
+# nilearn's stimulus directory name for each non-scrambled category (plural
+# directory names; the neural condition labels this course already exports
+# are singular -- see haxby_rsa_patterns.manifest.json's own "categories").
+STIMULUS_DIRNAMES = {
+    "bottle": "bottles",
+    "cat": "cats",
+    "chair": "chairs",
+    "face": "faces",
+    "house": "houses",
+    "scissors": "scissors",
+    "shoe": "shoes",
+}
 
 
 def md(source: str, cell_id: str) -> dict:
@@ -156,55 +148,40 @@ def _category_list_literal() -> str:
     return "[" + ", ".join(repr(c) for c in cats) + "]"
 
 
+def _stimulus_dirnames_literal() -> str:
+    return "{" + ", ".join(f"{k!r}: {v!r}" for k, v in STIMULUS_DIRNAMES.items()) + "}"
+
+
 # Duplicates (never imports) generate_exercise_09_notebook.py's setup-cell
 # pattern -- each generator module is a self-contained, independently
 # regenerable source of truth (WP41 maintainer guide section 4.7).
 SETUP_SOURCE_TEMPLATE = '''
-import sys
 import random
 import warnings
-import inspect
 
 warnings.filterwarnings("ignore", message=r"The (width|height|x|y) parameter as float was deprecated")
-
-if sys.platform == "emscripten":
-    # Running in the browser (JupyterLite). ipywidgets has no prebuilt
-    # Pyodide package, unlike numpy/pandas/scikit-learn/matplotlib
-    # (preloaded by the JupyterLite build, see book/lite/overrides.json),
-    # so it is fetched here instead of by a student-run install cell.
-    # Local Jupyter and Colab already have ipywidgets installed.
-    import micropip
-
-    await micropip.install(["ipywidgets"])
 
 import numpy as np
 import pandas as pd
 import matplotlib.pyplot as plt
 import ipywidgets as widgets
 from IPython.display import display, HTML
-from sklearn.manifold import MDS
+
+# Colab serves every ipywidgets activity in this notebook (both carried
+# over from before and the two new CNN ones below) through its own custom
+# widget manager -- without enabling it, a widget can render as a blank
+# box. No-op anywhere else (local Jupyter, or before this cell's own
+# first run in Colab itself).
+try:
+    from google.colab import output as _colab_output
+
+    _colab_output.enable_custom_widget_manager()
+except ImportError:
+    pass
 
 CATEGORIES = {categories_literal}
-
-
-def make_mds():
-    """2-D metric MDS over a precomputed dissimilarity matrix, built for
-    whichever scikit-learn constructor API is installed -- Colab and
-    JupyterLite can run different scikit-learn versions, and the MDS
-    constructor's keyword arguments changed in scikit-learn 1.8 (older
-    versions reject the `init` keyword outright). Detected via
-    inspect.signature rather than a version-string comparison, so this
-    keeps working across future scikit-learn releases too.
-    """
-    if "init" in inspect.signature(MDS.__init__).parameters:
-        # scikit-learn >= 1.8: `dissimilarity` was renamed `metric`, and
-        # `init` is a new, explicit knob (default changed across 1.8/1.9/
-        # 1.10 -- pinned here rather than left to the installed default).
-        return MDS(n_components=2, metric="precomputed", random_state=0, n_init=4, init="random")
-    # scikit-learn < 1.8: no `init` parameter exists yet; `metric` meant
-    # metric-vs-non-metric MDS (default True is what we want here), and
-    # the dissimilarity selector was spelled `dissimilarity`, not `metric`.
-    return MDS(n_components=2, dissimilarity="precomputed", random_state=0, n_init=4)
+STIMULUS_DIRNAMES = {stimulus_dirnames_literal}
+SCRAMBLED_CATEGORY = "scrambledpix"
 
 _HAXBY_RSA_FALLBACK_URL = (
     "https://raw.githubusercontent.com/yoavmp/ml-neuro-tutorials/main/"
@@ -216,11 +193,11 @@ def load_haxby_rsa_table():
     """Return the prepared run x category x voxel table: one row per
     (run, category), one column per retained ventral-temporal (VT) voxel.
 
-    Tries the small same-origin file this notebook ships next to first
-    (JupyterLite, or a full local checkout); falls back to this course's
-    own public copy of the same small derived file for a bare downloaded
-    notebook or Colab, neither of which has the sibling data file. Both
-    paths return identically shaped, identically ordered columns.
+    Tries a small same-origin file this notebook ships next to first (a
+    full local checkout); falls back to this course's own public copy of
+    the same small derived file for a bare downloaded notebook or Colab,
+    neither of which has the sibling data file. Both paths return
+    identically shaped, identically ordered columns.
     """
     from pathlib import Path
 
@@ -251,6 +228,43 @@ def upper_triangle(matrix):
     n = matrix.shape[0]
     idx = np.triu_indices(n, k=1)
     return matrix[idx]
+
+
+def add_cell_borders(ax, n):
+    """Thin black lines between every row/column of an n x n heatmap --
+    used on every RDM figure in this notebook so individual cells are easy
+    to pick out by eye, not just by color."""
+    for i in range(1, n):
+        ax.axhline(i - 0.5, color="black", linewidth=0.6)
+        ax.axvline(i - 0.5, color="black", linewidth=0.6)
+
+
+def rdm_is_ready(rdm, n):
+    """True if `rdm` looks like a completed n x n RDM -- present, right
+    shape, finite, and not a degenerate constant matrix (e.g. still all
+    zeros because its blank has not been filled in yet; a constant matrix
+    has zero variance, so any correlation against it is NaN). Used before
+    computing RSA against `neural_rdm` so an incomplete Section 2 produces
+    a friendly message instead of a silent NaN."""
+    return (
+        rdm is not None
+        and getattr(rdm, "shape", None) == (n, n)
+        and np.all(np.isfinite(rdm))
+        and not np.allclose(rdm, rdm.flat[0])
+    )
+
+
+def correlation_distance_rdm(patterns):
+    """Pairwise 1 - Pearson-correlation distance between every row of
+    `patterns`. Shared by the neural RDM, the CNN RDM, and every
+    layer-wise CNN RDM in Section 5, so the definition of "correlation
+    distance" is identical everywhere it is used in this notebook."""
+    k = patterns.shape[0]
+    out = np.zeros((k, k))
+    for i in range(k):
+        for j in range(k):
+            out[i, j] = 1 - np.corrcoef(patterns[i], patterns[j])[0, 1]
+    return out
 
 
 _QUESTION_CSS = """
@@ -411,21 +425,6 @@ _QUESTIONS = {
         correct_index=0,
         feedback_correct="Correct: an RDM cell is a dissimilarity between two patterns, under one chosen distance measure -- it says nothing by itself about mechanism or which voxels drive it.",
     ),
-    "q-mds-distortion": dict(
-        type="single",
-        shuffle_seed=7,
-        prompt=(
-            "The 2-D MDS plot places each category at one point. What does "
-            "the distance between two points on that plot represent?"
-        ),
-        options=[
-            "An approximation of the RDM's real dissimilarity between those two categories -- 2 dimensions generally cannot preserve every pairwise distance from an 8x8 RDM exactly, and the plot's axis orientation is arbitrary.",
-            "The exact dissimilarity value from the RDM, preserved without any distortion.",
-            "The number of voxels that distinguish the two categories.",
-        ],
-        correct_index=0,
-        feedback_correct="Correct: MDS finds the best available 2-D approximation to the RDM's distances -- not an exact, distortion-free embedding -- and the axes themselves carry no fixed meaning.",
-    ),
     "q-face-match-implications": dict(
         type="multi",
         shuffle_seed=18,
@@ -444,6 +443,45 @@ _QUESTIONS = {
         ],
         correct_indices={0, 1, 2},
         feedback_correct="Correct: a positive RDM-model correlation is consistent with face-related structure being present, but it is descriptive and non-identifying -- it does not prove a specific mechanism, exclusive voxel tuning, or an exact anatomical boundary, and (as this notebook discusses) a naive p-value here would treat non-independent category pairs as independent observations.",
+    ),
+    "q-cnn-why-before-fc": dict(
+        type="single",
+        shuffle_seed=5,
+        prompt="Why do we extract the representation before the final classification layer?",
+        options=[
+            "The classification layer collapses the image down to 1,000 ImageNet class scores -- a much richer 512-dimensional representation exists one step earlier, and nothing about this course's categories requires an ImageNet class label at all.",
+            "The final layer's weights are untrained until we fine-tune the network on our own images.",
+            "PyTorch does not allow reading any layer's output except the very last one.",
+        ],
+        correct_index=0,
+        feedback_correct="Correct: the 1,000-way classification layer is a bottleneck built for one specific task (ImageNet labels); the 512-dimensional layer just before it keeps far more of the image's learned structure, and we never need an ImageNet class label here -- only a general-purpose representation to compare against the brain.",
+    ),
+    "q-compare-different-features": dict(
+        type="single",
+        shuffle_seed=11,
+        prompt="Can we compare the neural and CNN representations even though they contain different numbers of features (464 voxels vs. 512 embedding features)?",
+        options=[
+            "Yes: RSA never compares the raw features directly -- it first reduces each representation to an RDM (a matrix of pairwise distances between categories), and RDMs from different feature spaces are always the same size as long as they describe the same categories.",
+            "No: two representations can only be compared if they have exactly the same number of features.",
+            "Yes, but only after first reducing both representations to the same number of features with PCA.",
+        ],
+        correct_index=0,
+        feedback_correct="Correct: this is RSA's central trick -- comparing dissimilarity structure (an RDM, sized by the number of categories) rather than comparing features directly (sized by the number of voxels or embedding dimensions), so the two feature spaces never need to match.",
+    ),
+    "q-cnn-vs-hypotheses": dict(
+        type="single",
+        shuffle_seed=14,
+        prompt=(
+            "Suppose the CNN RDM has a higher correlation with the neural "
+            "RDM than either theoretical hypothesis. What can we conclude?"
+        ),
+        options=[
+            "The CNN's representation captures some aspect of this region's representational structure that the two tested hypotheses do not -- not that the CNN and the brain compute that structure the same way.",
+            "The visual cortex literally implements a ResNet-18-style convolutional architecture.",
+            "The face and animacy hypotheses are wrong and should be discarded from neuroscience entirely.",
+        ],
+        correct_index=0,
+        feedback_correct="Correct: a stronger RDM correlation says the CNN's learned structure matches the measured pattern better than these particular hypotheses did -- a result about representational similarity, not a claim that the brain computes it the same way a CNN does, and not a refutation of every other hypothesis never tested here.",
     ),
 }
 
@@ -477,6 +515,7 @@ def show_question(question_id):
 
 def _setup_cell(mode: str) -> dict:
     source = SETUP_SOURCE_TEMPLATE.replace("{categories_literal}", _category_list_literal())
+    source = source.replace("{stimulus_dirnames_literal}", _stimulus_dirnames_literal())
     return code(source, "wp61-000-setup", hidden=True)
 
 
@@ -511,25 +550,35 @@ sensor readings. Here, the data is a brain response itself: a pattern of
 activity across many voxels, one pattern per stimulus category. The
 question this notebook asks is not "can we predict a label from this
 pattern," but "how are these patterns related to each other" -- the basic
-question **representational similarity analysis (RSA)** answers.
+question **representational similarity analysis (RSA)** answers. Later,
+this notebook asks the same question about a second kind of
+representation entirely: a pretrained convolutional neural network's.
 
 In this notebook you will:
 
-1. load the prepared run x category x voxel response patterns and see
-   what one response pattern looks like;
+1. load the prepared run x category x voxel response patterns, and the
+   original images participants viewed;
 2. build a neural representational dissimilarity matrix (RDM) from
    pairwise correlation distances between category patterns;
-3. project that RDM into a 2-D embedding and label each category;
-4. compare the neural RDM against two predeclared category hypotheses;
-5. interpret what these results do, and do not, establish.
+3. compare the neural RDM against two predeclared category hypotheses;
+4. interpret what these results do, and do not, establish;
+5. extract a pretrained CNN's representation of the same images, build its
+   own RDM, and compare it to the neural RDM and to both hypotheses.
 
 Written-answer cells (bold questions in a blockquote) are ordinary Markdown:
 double-click one to edit it, type your answer, then press Shift+Enter to
-render it back. Your answer is saved with the rest of this notebook,
-including in **Download my notebook**.
+render it back.
+
+**This notebook runs in Google Colab or ordinary local Jupyter (Python
+3.9 or later) only** -- it uses PyTorch, which has no in-browser build for
+this course's JupyterLite platform. Everything it needs (PyTorch,
+torchvision, and the Haxby stimulus images) is downloaded by the notebook
+itself the first time it runs; no manual setup is required. See
+[Introduction](../../intro.md) for general local-Jupyter setup.
 
 **Prerequisites:** Exercise 1 (correlation) and Exercise 8 (PCA and other
-dimensionality-reduction methods).
+dimensionality-reduction methods). Section 5 assumes you have already
+completed Exercise 10's own PyTorch forward-pass activity.
 """,
             "wp61-002-overview",
         ),
@@ -555,7 +604,7 @@ scanning runs and each of 8 categories, one **response pattern** across the
 retained VT voxels -- that category's recorded activity, averaged across
 its retained time points within the run. Preprocessing details, exclusions,
 and source information are documented in
-[haxby_rsa_patterns.manifest.json](data/haxby_rsa_patterns.manifest.json).
+[haxby_rsa_patterns.manifest.json](https://raw.githubusercontent.com/yoavmp/ml-neuro-tutorials/main/book/lite/files/data/haxby_rsa_patterns.manifest.json).
 
 Each loaded row is one (run, category) pattern; each `voxel_####` column is
 one VT voxel. These are **category-level** patterns -- the original
@@ -619,6 +668,87 @@ plt.show()
 show_question("q-row-voxel")
 """,
             "wp61-106-q-row-voxel",
+        ),
+        md(
+            """
+🟦 **RUN FIRST** · Load the visual stimuli
+
+### What did participants actually see?
+
+The patterns above came from real photographs. The cells below download
+the **original Haxby et al. (2001) stimulus images** (grayscale
+photographs, plus scrambled control images) using `nilearn` -- the same
+library used to distribute this dataset's neural data. Passing
+`subjects=[]` fetches only the stimulus images, never the (much larger)
+raw fMRI scans.
+""",
+            "wp61-111-stimuli-intro",
+        ),
+        code(
+            """
+try:
+    import nilearn
+except ImportError:
+    %pip install -q nilearn
+    import nilearn
+
+from pathlib import Path
+from nilearn import datasets as nilearn_datasets
+
+# subjects=[] -- stimulus images only, no fMRI data (~10 MB, a few seconds).
+_haxby_stimuli = nilearn_datasets.fetch_haxby(subjects=[], fetch_stimuli=True)
+STIMULI_ROOT = Path(_haxby_stimuli.stimuli["cats"][0]).parent.parent
+
+
+def collect_stimulus_images(root=STIMULI_ROOT):
+    \"\"\"Every stimulus image's path and category, in CATEGORIES order.
+    `scrambledpix` is pooled across all 7 `controls/scrambled_*/`
+    subfolders -- that pooled set is the real source for the single
+    `scrambledpix` condition used throughout this notebook.\"\"\"
+    paths, cats = [], []
+    for c in CATEGORIES:
+        if c == SCRAMBLED_CATEGORY:
+            cat_paths = sorted(root.glob("controls/scrambled_*/*.jpg"))
+        else:
+            cat_paths = sorted((root / STIMULUS_DIRNAMES[c]).glob("*.jpg"))
+        paths.extend(cat_paths)
+        cats.extend([c] * len(cat_paths))
+    return paths, cats
+
+
+IMAGE_PATHS, IMAGE_CATEGORIES = collect_stimulus_images()
+print(f"total stimulus images: {len(IMAGE_PATHS)}")
+print(pd.Series(IMAGE_CATEGORIES).value_counts().reindex(CATEGORIES))
+""",
+            "wp61-112-stimuli-load",
+        ),
+        md(
+            """
+🟫 **ILLUSTRATE** · What did the participants see?
+
+One representative image per category -- the same first (alphabetically)
+image file in each category's folder every time this cell runs.
+
+Each category contains several different images. During the experiment,
+participants viewed blocks of images from the same category while their
+brain activity was recorded.
+""",
+            "wp61-113-grid-intro",
+        ),
+        code(
+            """
+from PIL import Image
+
+fig, axes = plt.subplots(2, 4, figsize=(10, 5.2))
+for ax, category in zip(axes.flat, CATEGORIES):
+    example_path = next(p for p, c in zip(IMAGE_PATHS, IMAGE_CATEGORIES) if c == category)
+    ax.imshow(Image.open(example_path).convert("L"), cmap="gray")
+    ax.set_title(category)
+    ax.set_xticks([]); ax.set_yticks([])
+plt.tight_layout()
+plt.show()
+""",
+            "wp61-114-grid",
         ),
     ]
 
@@ -728,8 +858,8 @@ else:
 ### Visualize the neural RDM
 
 Supplied: a heatmap of `neural_rdm`, with both axes labeled by category, in
-the same fixed order every time -- a graceful fallback message appears if
-the check above has not passed yet.
+the same fixed order every time, and thin black borders between cells -- a
+graceful fallback message appears if the check above has not passed yet.
 """,
             "wp61-207-plot-intro",
         ),
@@ -738,6 +868,7 @@ the check above has not passed yet.
 if "neural_rdm" in globals() and not np.allclose(neural_rdm, 0.0) and neural_rdm.shape == (len(CATEGORIES), len(CATEGORIES)) and np.all(np.isfinite(neural_rdm)):
     fig, ax = plt.subplots(figsize=(5.2, 4.4))
     im = ax.imshow(neural_rdm, cmap="viridis")
+    add_cell_borders(ax, len(CATEGORIES))
     ax.set_xticks(range(len(CATEGORIES)))
     ax.set_yticks(range(len(CATEGORIES)))
     ax.set_xticklabels(CATEGORIES, rotation=45, ha="right")
@@ -771,71 +902,9 @@ categories in the same order.
     ]
 
 
-def _section_3_mds() -> list[dict]:
+def _section_3_model_comparison() -> list[dict]:
     return [
-        md("## 3. A 2-D Embedding of the RDM", "wp61-301-header"),
-        md(
-            """
-🟫 **ILLUSTRATE** · 2-D MDS embedding of the neural RDM
-
-An 8x8 RDM is hard to read as a table. **Multidimensional scaling (MDS)**
-finds a low-dimensional layout of points -- here, 2-D -- whose pairwise
-distances match the RDM's distances as closely as possible. This is a
-*best available approximation*, not an exact reconstruction: an 8x8 RDM
-generally cannot be represented exactly in only 2 dimensions, and nothing
-about the plot's orientation or axis directions is meaningful -- only the
-relative distances between points are.
-
-Given, ready-to-run:
-""",
-            "wp61-302-intro",
-        ),
-        code(
-            """
-if "neural_rdm" in globals() and not np.allclose(neural_rdm, 0.0) and neural_rdm.shape == (len(CATEGORIES), len(CATEGORIES)) and np.all(np.isfinite(neural_rdm)):
-    mds = make_mds()
-    coords = mds.fit_transform(neural_rdm)
-
-    fig, ax = plt.subplots(figsize=(5.5, 5))
-    ax.scatter(coords[:, 0], coords[:, 1], s=60)
-    for (x, y), label in zip(coords, CATEGORIES):
-        ax.annotate(label, (x, y), xytext=(6, 6), textcoords="offset points", fontsize=10)
-    ax.set_xlabel("MDS dimension 1 (arbitrary units)")
-    ax.set_ylabel("MDS dimension 2 (arbitrary units)")
-    ax.set_title("2-D MDS embedding of the neural RDM")
-    ax.set_aspect("equal")
-    plt.tight_layout()
-    plt.show()
-else:
-    print("Not complete yet: finish Section 2's neural_rdm task first.")
-""",
-            "wp61-303-mds",
-        ),
-        md(
-            """
-🟨 **QUESTION** · Choose an answer and check it
-
-Look at which categories land near each other, and which land far apart.
-Does anything about the layout match your intuition about these
-categories -- and does anything surprise you?
-
-> **In one or two sentences, describe one thing about this layout you find
-> intuitive and one thing you find surprising.**
-""",
-            "wp61-304-reflection",
-        ),
-        code(
-            """
-show_question("q-mds-distortion")
-""",
-            "wp61-305-q-mds",
-        ),
-    ]
-
-
-def _section_4_model_comparison() -> list[dict]:
-    return [
-        md("## 4. Comparing the Neural RDM with Category Hypotheses", "wp61-401-header"),
+        md("## 3. Comparing the Neural RDM with Category Hypotheses", "wp61-401-header"),
         md(
             """
 🟫 **ILLUSTRATE** · Face-vs-other model RDM and its match
@@ -865,6 +934,7 @@ if "neural_rdm" in globals() and not np.allclose(neural_rdm, 0.0):
 
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.6))
     axes[0].imshow(face_hypothesis_rdm, cmap="Greys")
+    add_cell_borders(axes[0], len(CATEGORIES))
     axes[0].set_xticks(range(len(CATEGORIES))); axes[0].set_yticks(range(len(CATEGORIES)))
     axes[0].set_xticklabels(CATEGORIES, rotation=45, ha="right"); axes[0].set_yticklabels(CATEGORIES)
     axes[0].set_title("Face-vs-other model RDM")
@@ -979,7 +1049,7 @@ live as you change the selection.
 groupings against the same neural RDM this notebook already computed, and
 reporting whichever grouping happens to score highest, would be searching
 for a match rather than testing a hypothesis decided in advance -- exactly
-the distinction Section 4's two predeclared hypotheses (face-vs-other,
+the distinction this section's two predeclared hypotheses (face-vs-other,
 animate-vs-inanimate) were built to avoid.
 """,
             "wp61-407-widget-intro",
@@ -1022,6 +1092,7 @@ def _grouping_render(_change=None):
 
         fig, axes = plt.subplots(1, 2, figsize=(9, 3.6))
         axes[0].imshow(hyp_rdm, cmap="Greys")
+        add_cell_borders(axes[0], len(_GROUPING_CATEGORIES))
         axes[0].set_xticks(range(len(_GROUPING_CATEGORIES))); axes[0].set_yticks(range(len(_GROUPING_CATEGORIES)))
         axes[0].set_xticklabels(_GROUPING_CATEGORIES, rotation=45, ha="right")
         axes[0].set_yticklabels(_GROUPING_CATEGORIES)
@@ -1044,9 +1115,9 @@ _grouping_render()
     ]
 
 
-def _section_5_interpret() -> list[dict]:
+def _section_4_interpret() -> list[dict]:
     return [
-        md("## 5. Interpretation and Limits", "wp61-501-header"),
+        md("## 4. Interpretation and Limits", "wp61-501-header"),
         md(
             """
 A quick summary of what this notebook actually measured:
@@ -1065,7 +1136,8 @@ upper triangles is computed from `C x (C-1) / 2` pairs built out of only
 excluded) -- those pairs share the same handful of underlying patterns, so
 they are not independent observations in the sense a p-value calculation
 assumes. This notebook reports the correlation itself, descriptively, and
-leaves it there.
+leaves it there -- the same reasoning applies to every correlation in
+Section 5 as well.
 """,
             "wp61-502-summary",
         ),
@@ -1088,15 +1160,17 @@ show_question("q-face-match-implications")
         ),
         md(
             """
-🟪 **EXPLORE** · Toggle correlation vs. Euclidean distance
+🟪 **EXPLORE** · Correlation distance vs. Euclidean distance
 
 ### Interactive activity -- correlation distance vs. Euclidean distance
 
-Everything above used **correlation distance**. Below, toggle between
-correlation distance and **Euclidean distance** (the straight-line distance
-between two voxel-pattern vectors) and see how the RDM heatmap and the 2-D
-embedding both change. Both variants are computed once, in advance, so
-switching the control redraws instantly rather than refitting anything.
+Everything above used **correlation distance**. Below, two RDMs sit side by
+side -- correlation distance (left) and **Euclidean distance** (the
+straight-line distance between two voxel-pattern vectors, right) -- each
+with its own color scale, since the two measures are not on the same
+scale. Pick two categories from the dropdowns below to highlight the
+matching cell in both matrices, print both distances, and plot the two
+categories' average voxel-response patterns underneath.
 """,
             "wp61-505-widget-intro",
         ),
@@ -1104,63 +1178,62 @@ switching the control redraws instantly rather than refitting anything.
             """
 # ---- "Correlation vs. Euclidean distance" -- native interactive activity ----
 from sklearn.metrics import pairwise_distances
+import matplotlib.patches as mpatches
 
-def _corr_distance_rdm(patterns):
-    k = patterns.shape[0]
-    out = np.zeros((k, k))
-    for i in range(k):
-        for j in range(k):
-            out[i, j] = 1 - np.corrcoef(patterns[i], patterns[j])[0, 1]
-    return out
+_CORR_RDM = correlation_distance_rdm(CATEGORY_PATTERNS)
+_EUCL_RDM = pairwise_distances(CATEGORY_PATTERNS, metric="euclidean")
 
-_DISTANCE_VARIANTS = {
-    "correlation": _corr_distance_rdm(CATEGORY_PATTERNS),
-    "euclidean": pairwise_distances(CATEGORY_PATTERNS, metric="euclidean"),
-}
-# Precomputed once up front -- the dropdown below only looks up an
-# already-fitted embedding, never refits MDS on the fly.
-_DISTANCE_EMBEDDINGS = {
-    name: make_mds().fit_transform(rdm)
-    for name, rdm in _DISTANCE_VARIANTS.items()
-}
-
-_distance_dd = widgets.Dropdown(
-    options=[("Correlation distance (1 - r)", "correlation"), ("Euclidean distance", "euclidean")],
-    value="correlation",
-    description="Distance measure:",
-    style={"description_width": "initial"},
-)
+_cat_dd_a = widgets.Dropdown(options=CATEGORIES, value=CATEGORIES[0], description="Category A:", style={"description_width": "initial"})
+_cat_dd_b = widgets.Dropdown(options=CATEGORIES, value=CATEGORIES[1], description="Category B:", style={"description_width": "initial"})
 _distance_output = widgets.Output()
 
 
+def _draw_rdm_with_highlight(ax, rdm, title, i, j):
+    im = ax.imshow(rdm, cmap="viridis")
+    add_cell_borders(ax, len(CATEGORIES))
+    ax.set_xticks(range(len(CATEGORIES))); ax.set_yticks(range(len(CATEGORIES)))
+    ax.set_xticklabels(CATEGORIES, rotation=45, ha="right")
+    ax.set_yticklabels(CATEGORIES)
+    ax.set_title(title)
+    for (r, c) in {(i, j), (j, i)}:
+        ax.add_patch(mpatches.Rectangle((c - 0.5, r - 0.5), 1, 1, fill=False, edgecolor="red", linewidth=2.5))
+    return im
+
+
 def _distance_render(_change=None):
-    metric = _distance_dd.value
-    rdm = _DISTANCE_VARIANTS[metric]
-    coords = _DISTANCE_EMBEDDINGS[metric]
+    a, b = _cat_dd_a.value, _cat_dd_b.value
 
     with _distance_output:
         _distance_output.clear_output(wait=True)
-        fig, axes = plt.subplots(1, 2, figsize=(10, 4.2))
+        if a == b:
+            print("Choose two different categories to compare.")
+            return
 
-        im = axes[0].imshow(rdm, cmap="viridis")
-        axes[0].set_xticks(range(len(CATEGORIES))); axes[0].set_yticks(range(len(CATEGORIES)))
-        axes[0].set_xticklabels(CATEGORIES, rotation=45, ha="right")
-        axes[0].set_yticklabels(CATEGORIES)
-        axes[0].set_title(f"RDM ({metric} distance)")
-        plt.colorbar(im, ax=axes[0], fraction=0.046, pad=0.04)
+        i, j = CATEGORIES.index(a), CATEGORIES.index(b)
 
-        axes[1].scatter(coords[:, 0], coords[:, 1], s=60)
-        for (x, y), label in zip(coords, CATEGORIES):
-            axes[1].annotate(label, (x, y), xytext=(6, 6), textcoords="offset points", fontsize=9)
-        axes[1].set_title(f"2-D MDS embedding ({metric} distance)")
-        axes[1].set_xlabel("dimension 1 (arbitrary)"); axes[1].set_ylabel("dimension 2 (arbitrary)")
-        axes[1].set_aspect("equal")
+        fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.4))
+        im0 = _draw_rdm_with_highlight(axes[0], _CORR_RDM, "Correlation distance", i, j)
+        plt.colorbar(im0, ax=axes[0], fraction=0.046, pad=0.04)
+        im1 = _draw_rdm_with_highlight(axes[1], _EUCL_RDM, "Euclidean distance", i, j)
+        plt.colorbar(im1, ax=axes[1], fraction=0.046, pad=0.04)
+        plt.tight_layout()
+        plt.show()
+        print(f"{a} vs. {b}:  correlation distance = {_CORR_RDM[i, j]:.3f}   euclidean distance = {_EUCL_RDM[i, j]:.3f}")
+
+        fig2, ax2 = plt.subplots(figsize=(9, 3))
+        ax2.plot(CATEGORY_PATTERNS[i], label=a, color="tab:blue", linewidth=1)
+        ax2.plot(CATEGORY_PATTERNS[j], label=b, color="tab:orange", linewidth=1)
+        ax2.set_xlabel("ventral-temporal voxel index")
+        ax2.set_ylabel("z-scored response")
+        ax2.set_title(f"Average voxel-response pattern: {a} vs. {b}")
+        ax2.legend()
         plt.tight_layout()
         plt.show()
 
 
-_distance_dd.observe(_distance_render, names="value")
-display(widgets.VBox([controls_row(_distance_dd), _distance_output]))
+_cat_dd_a.observe(_distance_render, names="value")
+_cat_dd_b.observe(_distance_render, names="value")
+display(widgets.VBox([controls_row(_cat_dd_a, _cat_dd_b), _distance_output]))
 _distance_render()
 """,
             "wp61-506-widget",
@@ -1169,20 +1242,746 @@ _distance_render()
             """
 Both distance measures are built from the same underlying patterns, so a
 category pair that is far apart under one measure is usually (not always)
-far apart under the other too -- but the exact ordering and the embedding's
-layout can shift. Correlation distance ignores each pattern's overall scale
-(it only cares about the pattern's *shape* across voxels); Euclidean
-distance does not.
+far apart under the other too. The key difference: **correlation distance
+ignores each pattern's overall scale** -- it only cares about the pattern's
+*shape* across voxels -- while **Euclidean distance is sensitive to
+magnitude** too, so two patterns with a similar shape but very different
+overall activity levels can look closer under correlation distance than
+under Euclidean distance. Try two categories with visibly different
+average response amplitudes in the pattern plot above and compare how much
+each distance changes.
+""",
+            "wp61-509-distance-note",
+        ),
+    ]
 
+
+def _section_5_embeddings() -> list[dict]:
+    return [
+        # --- 5.1 ---------------------------------------------------------
+        md("## 5. Embeddings: Comparing Brains and Neural Networks", "wp61-601-header"),
+        md(
+            """
+### 5.1 What is an embedding?
+
+When a neural network processes an image, its hidden layers transform it
+into a numerical representation called an **embedding**. Images that share
+features learned by the network may have similar embeddings.
+
+We have already represented each visual category using a pattern of brain
+activity. Can we represent the same categories using a trained neural
+network and compare the two representations?
+
+We will use **ResNet-18**, a convolutional neural network pretrained on
+**ImageNet** (1.2 million photographs, 1,000 object categories) -- not one
+we train ourselves. Its architecture, for a single image:
+
+| Stage | Output dimensions |
+|---|---|
+| Input image | 3 x 224 x 224 |
+| Final convolutional feature maps | 512 x 7 x 7 |
+| Global average pooling | 512 |
+| Classification layer | **removed** |
+
+The classification layer (512 -> 1,000 ImageNet class scores) is removed:
+we never need an ImageNet class label here, and the 512-dimensional layer
+just before it keeps far more of the image's learned structure than a
+1,000-way label would. No additional training is needed either -- we are
+not asking the network to learn anything new, only reading out a
+representation it already learned from ImageNet.
+""",
+            "wp61-602-what-is-embedding",
+        ),
+        md(
+            """
+🟫 **ILLUSTRATE** · The embedding pipeline
+
+A simple view of the path from image to embedding (no data needed to draw
+this -- it is the same for every image).
+""",
+            "wp61-602a-illustrate-label",
+        ),
+        code(
+            """
+fig, ax = plt.subplots(figsize=(10, 2.2))
+stages = ["Original\\nimage", "Convolutional\\nlayers", "Global average\\npooling", "512-dimensional\\nembedding"]
+x_positions = range(len(stages))
+for x, label in zip(x_positions, stages):
+    ax.add_patch(plt.Rectangle((x - 0.42, -0.4), 0.84, 0.8, fill=True, facecolor="#e8eef7", edgecolor="black"))
+    ax.text(x, 0, label, ha="center", va="center", fontsize=10)
+    if x < len(stages) - 1:
+        ax.annotate("", xy=(x + 0.58, 0), xytext=(x + 0.42, 0), arrowprops=dict(arrowstyle="->", linewidth=1.5))
+ax.set_xlim(-0.6, len(stages) - 0.4)
+ax.set_ylim(-0.6, 0.6)
+ax.axis("off")
+plt.tight_layout()
+plt.show()
+""",
+            "wp61-603-architecture-figure",
+        ),
+        md("🟨 **QUESTION** · Choose an answer and check it", "wp61-603a-question-label"),
+        code(
+            """
+show_question("q-cnn-why-before-fc")
+""",
+            "wp61-604-q-cnn-why",
+        ),
+        # --- 5.2 ---------------------------------------------------------
+        md("### 5.2 Extract and inspect CNN embeddings", "wp61-605-header"),
+        md(
+            """
+🟦 **RUN FIRST** · Load the pretrained network
+""",
+            "wp61-606-load-network-intro",
+        ),
+        code(
+            """
+try:
+    import torch
+    import torchvision
+except ImportError:
+    %pip install -q torch torchvision
+    import torch
+    import torchvision
+
+import torch.nn as nn
+from torchvision.models import resnet18, ResNet18_Weights
+
+# Run on GPU if one is available (Colab's free tier may or may not give
+# you one); this whole pipeline also runs correctly, just more slowly, on
+# CPU alone.
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+weights = ResNet18_Weights.DEFAULT
+model = resnet18(weights=weights)
+model.fc = nn.Identity()  # remove the 1,000-way ImageNet classifier
+model.eval()               # inference only -- no training, no dropout/batchnorm updates
+model.to(device)
+
+preprocess = weights.transforms()  # the exact resize/crop/normalize ResNet-18 was trained with
+
+print("device:", device)
+print("PyTorch version:", torch.__version__)
+""",
+            "wp61-607-load-network",
+        ),
+        md(
+            """
+🟦 **RUN FIRST** · Prepare the images
+""",
+            "wp61-608-prepare-images-intro",
+        ),
+        code(
+            """
+from torch.utils.data import Dataset, DataLoader
+
+
+class StimulusDataset(Dataset):
+    \"\"\"One stimulus image per item, converted from grayscale to 3-channel
+    RGB (ResNet-18 expects 3 input channels) and preprocessed exactly as
+    its pretrained weights expect. `shuffle=False` below keeps this
+    dataset's order identical to IMAGE_PATHS / IMAGE_CATEGORIES, so the
+    extracted embeddings stay aligned with their categories by position.\"\"\"
+
+    def __init__(self, paths, transform):
+        self.paths = paths
+        self.transform = transform
+
+    def __len__(self):
+        return len(self.paths)
+
+    def __getitem__(self, idx):
+        image = Image.open(self.paths[idx]).convert("RGB")
+        return self.transform(image)
+
+
+stimulus_dataset = StimulusDataset(IMAGE_PATHS, preprocess)
+stimulus_loader = DataLoader(stimulus_dataset, batch_size=32, shuffle=False)
+print(f"{len(stimulus_dataset)} images in {len(stimulus_loader)} batches of up to 32")
+""",
+            "wp61-609-prepare-images",
+        ),
+        md(
+            """
+🟧 **YOUR CODE** · Extract embeddings
+
+### Your task: run every image through the network
+
+`stimulus_loader` yields one batch of preprocessed images at a time, in
+the same order as `IMAGE_CATEGORIES`. For each batch:
+
+1. move it to `device`;
+2. pass it through `model` (gradients are not needed -- wrap the loop in
+   `with torch.no_grad():`);
+3. move the result back to the CPU and convert it to a NumPy array with
+   `.cpu().numpy()`, and append it to `all_batches`.
+
+Then combine every batch into one array, `embeddings`, shaped
+`(len(IMAGE_PATHS), 512)`.
+""",
+            "wp61-610-instructions",
+        ),
+        blank(
+            """
+all_batches = []
+
+# YOUR CODE HERE
+# Hint: disable gradient tracking for the whole loop; inside it, move the
+# batch to `device`, pass it through `model`, then move the result back
+# to the CPU, convert it to a NumPy array, and append it to all_batches.
+
+embeddings = np.concatenate(all_batches, axis=0) if all_batches else np.zeros((len(IMAGE_PATHS), 512))
+""",
+            """
+all_batches = []
+
+with torch.no_grad():
+    for batch in stimulus_loader:
+        batch = batch.to(device)
+        output = model(batch)
+        all_batches.append(output.cpu().numpy())
+
+embeddings = np.concatenate(all_batches, axis=0)
+""",
+            "wp61-611-extract-blank",
+            tags=["wp61-activity-extract"],
+        ),
+        md("🟩 **CHECK** · Run after completing your code", "wp61-611a-check-label"),
+        code(
+            """
+# Run this to check your extracted embeddings.
+if "embeddings" in globals() and isinstance(embeddings, np.ndarray) and embeddings.size:
+    problems = []
+    expected_shape = (len(IMAGE_PATHS), 512)
+    if embeddings.shape != expected_shape:
+        problems.append(f"shape is {embeddings.shape}, expected {expected_shape} (one embedding per image, 512 features)")
+    elif not np.all(np.isfinite(embeddings)):
+        problems.append("embeddings contains a non-finite value (NaN or inf)")
+    elif embeddings.std() < 1e-6:
+        problems.append("embeddings show almost no variation across images -- check that the forward pass is actually running")
+    if problems:
+        print("Not quite yet:")
+        for p in problems:
+            print(f"  - {p}")
+    else:
+        print(f"Looks good: embeddings has shape {embeddings.shape} ({embeddings.shape[0]} images, {embeddings.shape[1]} features each), all finite.")
+else:
+    print("Not complete yet: define embeddings above first.")
+""",
+            "wp61-612-extract-check",
+        ),
+        md(
+            """
+🔷 **INSPECT** · What does an embedding look like?
+""",
+            "wp61-612a-inspect-label",
+        ),
+        code(
+            """
+if "embeddings" in globals() and embeddings.shape == (len(IMAGE_PATHS), 512):
+    print(f"images: {len(IMAGE_PATHS)}")
+    print(pd.Series(IMAGE_CATEGORIES).value_counts().reindex(CATEGORIES))
+    print(f"embeddings shape: {embeddings.shape}  (images x features)")
+    print("first 3 images, first 6 features:")
+    print(np.round(embeddings[:3, :6], 3))
+
+    fig, ax = plt.subplots(figsize=(8, 3))
+    im = ax.imshow(embeddings[:40, :80], aspect="auto", cmap="viridis")
+    ax.set_xlabel("embedding feature index (first 80 of 512)")
+    ax.set_ylabel("image index (first 40)")
+    ax.set_title("A slice of the embedding matrix")
+    plt.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
+    plt.tight_layout()
+    plt.show()
+else:
+    print("Not complete yet: finish the embeddings task above first.")
+""",
+            "wp61-613-inspect",
+        ),
+        md(
+            """
+| | Brain | CNN |
+|---|---|---|
+| Features | 464 voxels | 512 embedding features |
+| Observation | Category within a run | Individual image |
+| Aggregation | Average across runs | Average across images |
+| Category representation | 8 x 464 | 8 x 512 |
+""",
+            "wp61-613a-comparison-table",
+        ),
+        md("🟨 **QUESTION** · Choose an answer and check it", "wp61-613b-question-label"),
+        code(
+            """
+show_question("q-compare-different-features")
+""",
+            "wp61-614-q-compare",
+        ),
+        # --- 5.3 ---------------------------------------------------------
+        md("### 5.3 Build the CNN RDM", "wp61-615-header"),
+        md(
+            """
+🟧 **YOUR CODE** · Calculate category embeddings and distances
+
+### Your task: build the CNN RDM
+
+1. Calculate the mean embedding for each category across its images.
+2. Arrange categories in `CATEGORIES` order (the same order as the neural
+   RDM).
+3. Calculate correlation distances between **category-average** embeddings
+   (not an average of all pairwise image distances).
+4. Store the resulting matrix as `cnn_rdm`.
+""",
+            "wp61-616-instructions",
+        ),
+        blank(
+            """
+_image_categories_arr = np.array(IMAGE_CATEGORIES)
+
+# YOUR CODE HERE
+
+# Calculate the average embedding for each category.
+# category_embeddings = ...
+
+# Build the CNN dissimilarity matrix.
+# cnn_rdm = ...
+""",
+            """
+_image_categories_arr = np.array(IMAGE_CATEGORIES)
+
+category_embeddings = np.vstack([
+    embeddings[_image_categories_arr == c].mean(axis=0) for c in CATEGORIES
+])
+
+cnn_rdm = correlation_distance_rdm(category_embeddings)
+""",
+            "wp61-617-cnn-rdm-blank",
+            tags=["wp61-activity-cnn-rdm"],
+        ),
+        md("🟩 **CHECK** · Run after completing your code", "wp61-617a-check-label"),
+        code(
+            """
+# Run this to check your CNN RDM.
+if all(name in globals() for name in ("category_embeddings", "cnn_rdm")):
+    problems = []
+    n = len(CATEGORIES)
+    if category_embeddings.shape != (n, 512):
+        problems.append(f"category_embeddings has shape {category_embeddings.shape}, expected {(n, 512)}")
+    if cnn_rdm.shape != (n, n):
+        problems.append(f"cnn_rdm has shape {cnn_rdm.shape}, expected {(n, n)}")
+    elif not np.all(np.isfinite(cnn_rdm)):
+        problems.append("cnn_rdm contains a non-finite value (NaN or inf)")
+    else:
+        max_diag = np.abs(np.diag(cnn_rdm)).max()
+        max_asym = np.abs(cnn_rdm - cnn_rdm.T).max()
+        if max_diag > 1e-6:
+            problems.append(f"diagonal should be ~0; largest diagonal value is {max_diag:.4f}")
+        if max_asym > 1e-6:
+            problems.append(f"matrix should be symmetric; largest |A - A.T]| value is {max_asym:.4f}")
+    if problems:
+        print("Not quite yet:")
+        for p in problems:
+            print(f"  - {p}")
+    else:
+        print("Looks good: cnn_rdm is square, finite, symmetric, with a ~0 diagonal.")
+else:
+    print("Not complete yet: define category_embeddings and cnn_rdm above first.")
+""",
+            "wp61-618-cnn-rdm-check",
+        ),
+        md(
+            """
+🟫 **ILLUSTRATE** · Compare the two RDMs
+
+Neural RDM (left) and CNN RDM (right), with the same color mapping and
+limits and the same thin black borders, so the two are directly
+comparable by eye.
+""",
+            "wp61-619-compare-intro",
+        ),
+        code(
+            """
+if "cnn_rdm" in globals() and cnn_rdm.shape == neural_rdm.shape and np.all(np.isfinite(cnn_rdm)):
+    shared_vmin = min(neural_rdm.min(), cnn_rdm.min())
+    shared_vmax = max(neural_rdm.max(), cnn_rdm.max())
+
+    fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.4))
+    for ax, rdm, title in ((axes[0], neural_rdm, "Neural RDM"), (axes[1], cnn_rdm, "CNN RDM (ResNet-18)")):
+        im = ax.imshow(rdm, cmap="viridis", vmin=shared_vmin, vmax=shared_vmax)
+        add_cell_borders(ax, len(CATEGORIES))
+        ax.set_xticks(range(len(CATEGORIES))); ax.set_yticks(range(len(CATEGORIES)))
+        ax.set_xticklabels(CATEGORIES, rotation=45, ha="right"); ax.set_yticklabels(CATEGORIES)
+        ax.set_title(title)
+    fig.colorbar(im, ax=axes, label="1 - correlation", fraction=0.025, pad=0.02)
+    plt.show()
+else:
+    print("Not complete yet: finish the cnn_rdm task above first.")
+""",
+            "wp61-620-compare-plot",
+        ),
+        # --- 5.4 ---------------------------------------------------------
+        md("### 5.4 Does the CNN represent categories similarly to the brain?", "wp61-621-header"),
+        md(
+            """
+🟧 **YOUR CODE** · Perform RSA
+
+### Your task: compare the neural and CNN RDMs
+
+1. Extract the upper triangle of each RDM (excluding the diagonal) -- 28
+   unique category-pair distances for 8 categories.
+2. Calculate the Pearson correlation between the two 28-element vectors.
+3. Save the result as `cnn_match_r`.
+""",
+            "wp61-622-instructions",
+        ),
+        blank(
+            """
+# YOUR CODE HERE
+
+# Extract the unique category-pair distances.
+# neural_vec = ...
+# cnn_vec = ...
+
+# Calculate the correlation between the two vectors.
+# cnn_match_r = ...
+""",
+            """
+neural_vec = upper_triangle(neural_rdm)
+cnn_vec = upper_triangle(cnn_rdm)
+cnn_match_r = np.corrcoef(neural_vec, cnn_vec)[0, 1]
+""",
+            "wp61-623-rsa-blank",
+            tags=["wp61-activity-rsa"],
+        ),
+        md("🟩 **CHECK** · Run after completing your code", "wp61-623a-check-label"),
+        code(
+            """
+# Run this to check your RSA result.
+if all(name in globals() for name in ("neural_vec", "cnn_vec", "cnn_match_r")):
+    problems = []
+    expected_len = len(CATEGORIES) * (len(CATEGORIES) - 1) // 2
+    if len(neural_vec) != expected_len:
+        problems.append(f"neural_vec has {len(neural_vec)} entries, expected {expected_len}")
+    if len(cnn_vec) != expected_len:
+        problems.append(f"cnn_vec has {len(cnn_vec)} entries, expected {expected_len}")
+    if not np.isfinite(cnn_match_r) or not (-1.0 <= cnn_match_r <= 1.0):
+        problems.append(f"cnn_match_r should be a correlation in [-1, 1]; got {cnn_match_r!r}")
+    if problems:
+        print("Not quite yet:")
+        for p in problems:
+            print(f"  - {p}")
+    else:
+        print(f"Looks good: cnn_match_r = {cnn_match_r:.3f}  ({expected_len} category pairs)")
+else:
+    print("Not complete yet: define neural_vec, cnn_vec, and cnn_match_r above first.")
+""",
+            "wp61-624-rsa-check",
+        ),
+        # --- 5.5 ---------------------------------------------------------
+        md("### 5.5 Which CNN layer resembles the brain?", "wp61-625-header"),
+        md(
+            """
+🟪 **EXPLORE** · Compare ResNet-18's layers to the brain
+
+Section 5.3's CNN RDM used the network's final 512-dimensional layer. A
+convolutional network builds its representation gradually -- earlier
+layers respond to simple local image structure, later layers to more
+abstract, object-level structure. Below, four of ResNet-18's stages are
+extracted **once**, up front, with global average pooling applied to each:
+
+| Layer | Embedding dimensions |
+|---|---|
+| `layer1` | 64 |
+| `layer2` | 128 |
+| `layer3` | 256 |
+| `layer4` | 512 |
+
+(`layer4`'s pooled output is exactly the same 512-dimensional embedding
+Section 5.2 already extracted -- `model.fc = nn.Identity()` simply skips
+the classifier after that same pooling step.) Pick a layer from the
+dropdown to see its RDM next to the neural RDM, its RSA correlation, and
+how all four layers compare. The **Include scrambled images** checkbox
+below switches between the full 8-category comparison and a 7-category
+one that excludes `scrambledpix` entirely -- recomputed instantly from the
+embeddings already extracted above, never by rerunning the network.
+""",
+            "wp61-626-layer-intro",
+        ),
+        code(
+            """
+# ---- Extract all four layers' pooled representations, once ----
+_LAYER_DIMS = {"layer1": 64, "layer2": 128, "layer3": 256, "layer4": 512}
+_layer_activations = {}
+
+
+def _make_hook(name):
+    def _hook(_module, _input, output):
+        _layer_activations[name] = output.detach()
+    return _hook
+
+
+_hook_handles = [getattr(model, name).register_forward_hook(_make_hook(name)) for name in _LAYER_DIMS]
+
+_layer_embeddings = {name: [] for name in _LAYER_DIMS}
+with torch.no_grad():
+    for batch in stimulus_loader:
+        batch = batch.to(device)
+        _ = model(batch)
+        for name in _LAYER_DIMS:
+            pooled = torch.nn.functional.adaptive_avg_pool2d(_layer_activations[name], 1).flatten(1)
+            _layer_embeddings[name].append(pooled.cpu().numpy())
+
+for _handle in _hook_handles:
+    _handle.remove()
+
+_layer_embeddings = {name: np.concatenate(v, axis=0) for name, v in _layer_embeddings.items()}
+
+_layer_category_embeddings = {
+    name: np.vstack([emb[_image_categories_arr == c].mean(axis=0) for c in CATEGORIES])
+    for name, emb in _layer_embeddings.items()
+}
+_layer_rdms_included = {name: correlation_distance_rdm(ce) for name, ce in _layer_category_embeddings.items()}
+_layer_rdms = _layer_rdms_included  # unchanged name, kept for anything referencing the default (8-category) result
+
+# "Exclude scrambled images" variant for the widget's checkbox below --
+# reuses the same per-image embeddings above (no CNN inference repeated),
+# just averaged over 7 categories instead of 8.
+_CATEGORIES_EXCLUDED = [c for c in CATEGORIES if c != "scrambledpix"]
+_EXCLUDED_POSITIONS = [CATEGORIES.index(c) for c in _CATEGORIES_EXCLUDED]
+_layer_category_embeddings_excluded = {
+    name: np.vstack([emb[_image_categories_arr == c].mean(axis=0) for c in _CATEGORIES_EXCLUDED])
+    for name, emb in _layer_embeddings.items()
+}
+_layer_rdms_excluded = {name: correlation_distance_rdm(ce) for name, ce in _layer_category_embeddings_excluded.items()}
+
+# Computed once here, alongside the RDMs above, so the widget below never
+# has to decide whether neural_rdm is ready at render time.
+_NEURAL_RDM_READY = "neural_rdm" in globals() and rdm_is_ready(neural_rdm, len(CATEGORIES))
+
+if _NEURAL_RDM_READY:
+    _neural_rdm_excluded = neural_rdm[np.ix_(_EXCLUDED_POSITIONS, _EXCLUDED_POSITIONS)]
+    _layer_match_r_included = {
+        name: np.corrcoef(upper_triangle(neural_rdm), upper_triangle(rdm))[0, 1]
+        for name, rdm in _layer_rdms_included.items()
+    }
+    _layer_match_r_excluded = {
+        name: np.corrcoef(upper_triangle(_neural_rdm_excluded), upper_triangle(rdm))[0, 1]
+        for name, rdm in _layer_rdms_excluded.items()
+    }
+    _layer_match_r = _layer_match_r_included  # unchanged name, default (8-category) result
+
+    # A single fixed color scale across every RDM this widget can ever
+    # show (both settings, all four layers, and the neural RDM) -- so
+    # toggling the checkbox or the layer dropdown never changes how a
+    # given dissimilarity value is colored.
+    _ALL_WIDGET_RDMS = [neural_rdm, _neural_rdm_excluded, *_layer_rdms_included.values(), *_layer_rdms_excluded.values()]
+    _LAYER_GLOBAL_VMIN = min(m.min() for m in _ALL_WIDGET_RDMS)
+    _LAYER_GLOBAL_VMAX = max(m.max() for m in _ALL_WIDGET_RDMS)
+
+    print("RSA correlation with the neural RDM, by layer (scrambled images included / excluded):")
+    for name in _LAYER_DIMS:
+        print(f"  {name} (dim={_LAYER_DIMS[name]}): included r = {_layer_match_r_included[name]:.3f}   excluded r = {_layer_match_r_excluded[name]:.3f}")
+else:
+    _layer_match_r_included = {name: float("nan") for name in _LAYER_DIMS}
+    _layer_match_r_excluded = {name: float("nan") for name in _LAYER_DIMS}
+    _layer_match_r = _layer_match_r_included
+    _LAYER_GLOBAL_VMIN, _LAYER_GLOBAL_VMAX = 0.0, 1.0
+    print("Neural RDM not ready yet: complete Section 2's neural_rdm task, then rerun this cell to see real RSA correlations here.")
+""",
+            "wp61-627-layer-extract",
+        ),
+        code(
+            """
+# ---- Layer-comparison widget: looks up the precomputed results above ----
+_layer_dd = widgets.Dropdown(
+    options=[(f"{name} (dim={dim})", name) for name, dim in _LAYER_DIMS.items()],
+    value="layer4",
+    description="CNN layer:",
+    style={"description_width": "initial"},
+)
+_include_scrambled_cb = widgets.Checkbox(
+    value=True, description="Include scrambled images", indent=False,
+)
+_layer_output = widgets.Output()
+
+
+def _layer_render(_change=None):
+    name = _layer_dd.value
+    include_scrambled = _include_scrambled_cb.value
+
+    with _layer_output:
+        _layer_output.clear_output(wait=True)
+        if not _NEURAL_RDM_READY:
+            print("Neural RDM not ready yet: complete Section 2's neural_rdm task first, then rerun the cell above and this one to compare it against the CNN's layers.")
+            return
+
+        if include_scrambled:
+            categories, neural_m, rdm, match_r = CATEGORIES, neural_rdm, _layer_rdms_included[name], _layer_match_r_included
+        else:
+            categories, neural_m, rdm, match_r = _CATEGORIES_EXCLUDED, _neural_rdm_excluded, _layer_rdms_excluded[name], _layer_match_r_excluded
+        r = match_r[name]
+        n_pairs = len(categories) * (len(categories) - 1) // 2
+
+        fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.2), gridspec_kw={"width_ratios": [1, 1, 1.1]}, constrained_layout=True)
+        for ax, m, title in ((axes[0], neural_m, "Neural RDM"), (axes[1], rdm, f"CNN RDM ({name})")):
+            im = ax.imshow(m, cmap="viridis", vmin=_LAYER_GLOBAL_VMIN, vmax=_LAYER_GLOBAL_VMAX)
+            add_cell_borders(ax, len(categories))
+            ax.set_xticks(range(len(categories))); ax.set_yticks(range(len(categories)))
+            ax.set_xticklabels(categories, rotation=45, ha="right"); ax.set_yticklabels(categories)
+            ax.set_title(title)
+        fig.colorbar(im, ax=[axes[0], axes[1]], label="1 - correlation", fraction=0.025, pad=0.02)
+
+        names = list(_LAYER_DIMS)
+        values = [match_r[n] for n in names]
+        colors = ["tab:orange" if n == name else "tab:blue" for n in names]
+        axes[2].bar(names, values, color=colors)
+        axes[2].set_ylim(0, 1)
+        axes[2].set_ylabel("RSA correlation with neural RDM")
+        axes[2].set_title("All four layers")
+        plt.show()
+        status = "included" if include_scrambled else "excluded"
+        print(f"{name}: RSA correlation with the neural RDM = {r:.3f}  (scrambled images {status} -- {len(categories)} categories, {n_pairs} unique pairs)")
+
+
+_layer_dd.observe(_layer_render, names="value")
+_include_scrambled_cb.observe(_layer_render, names="value")
+display(widgets.VBox([controls_row(_layer_dd, _include_scrambled_cb), _layer_output]))
+_layer_render()
+""",
+            "wp61-628-layer-widget",
+        ),
+        md(
+            """
+Explore before reading on:
+
+- Which layer shows the strongest correspondence with the neural RDM?
+- Does correspondence consistently increase with network depth? (Do not
+  assume it does -- check the bar chart.)
+- Which category relationships change the most across layers?
+""",
+            "wp61-629-layer-prompts",
+        ),
+        md(
+            """
+> **Does excluding scrambled images change which CNN layer best matches
+> the neural representation? What does this tell us about the dependence
+> of RSA results on stimulus selection?**
+""",
+            "wp61-629a-reflection",
+        ),
+        # --- 5.6 ---------------------------------------------------------
+        md("### 5.6 Which representation best matches the brain?", "wp61-630-header"),
+        md(
+            """
+The face hypothesis and the CNN's final embedding were each compared
+against the neural RDM over all **8** categories (Section 3, Section 5.4);
+the animacy hypothesis was compared over only the **7** non-scrambled
+categories (Section 3 excludes `scrambledpix` from animacy on its own
+conceptual grounds -- a scrambled image has no animacy). Comparing all
+three side by side would not be a fair comparison as given: a correlation
+over 28 category pairs and a correlation over 21 category pairs are not
+computed from the same data, even before considering which specific
+pairs differ.
+
+So here, all three are **recalculated over exactly the same 7
+non-scrambled categories and the same 21 category pairs** -- the face and
+CNN RDMs are restricted to that 7x7 sub-matrix (excluding `scrambledpix`
+from both the rows and the columns, the same way Section 3's animacy task
+already restricted the neural RDM), and the animacy hypothesis is
+naturally already defined only over those 7 categories.
+""",
+            "wp61-630a-fairness-note",
+        ),
+        code(
+            """
+if (
+    all(name in globals() for name in ("neural_rdm", "cnn_rdm", "face_hypothesis_rdm", "animacy_hypothesis_rdm"))
+    and rdm_is_ready(neural_rdm, len(CATEGORIES))
+    and rdm_is_ready(cnn_rdm, len(CATEGORIES))
+):
+    _FINAL_CATEGORIES = [c for c in CATEGORIES if c != "scrambledpix"]
+    _FINAL_POSITIONS = [CATEGORIES.index(c) for c in _FINAL_CATEGORIES]
+
+    # Every RDM below is restricted to the same 7 categories, in the same
+    # order -- excluding scrambledpix from both axes of every matrix, so
+    # all three correlations come from the same 21 category pairs.
+    neural_rdm_7cat = neural_rdm[np.ix_(_FINAL_POSITIONS, _FINAL_POSITIONS)]
+    cnn_rdm_7cat = cnn_rdm[np.ix_(_FINAL_POSITIONS, _FINAL_POSITIONS)]
+    face_hypothesis_rdm_7cat = face_hypothesis_rdm[np.ix_(_FINAL_POSITIONS, _FINAL_POSITIONS)]
+    # animacy_hypothesis_rdm (Section 3) is already defined over exactly
+    # these 7 categories, in this same order.
+
+    face_match_r_7cat = np.corrcoef(upper_triangle(neural_rdm_7cat), upper_triangle(face_hypothesis_rdm_7cat))[0, 1]
+    animacy_match_r_7cat = np.corrcoef(upper_triangle(neural_rdm_7cat), upper_triangle(animacy_hypothesis_rdm))[0, 1]
+    cnn_match_r_7cat = np.corrcoef(upper_triangle(neural_rdm_7cat), upper_triangle(cnn_rdm_7cat))[0, 1]
+
+    _final_labels = ["Face vs. other\\n(hypothesis)", "Animate vs.\\ninanimate (hypothesis)", "ResNet-18\\nfinal embedding"]
+    _final_values = [face_match_r_7cat, animacy_match_r_7cat, cnn_match_r_7cat]
+
+    print("All three compared over the same 7 categories, 21 category pairs:")
+    print(f"{'Representation':<28} {'RSA correlation with neural RDM':>32}")
+    for label, value in zip(["Face vs. other", "Animate vs. inanimate", "ResNet-18 final embedding"], _final_values):
+        print(f"{label:<28} {value:>32.3f}")
+
+    fig, ax = plt.subplots(figsize=(7, 4))
+    ax.bar(_final_labels, _final_values, color=["tab:blue", "tab:green", "tab:red"])
+    ax.set_ylim(-1, 1)
+    ax.axhline(0, color="black", linewidth=0.8)
+    ax.set_ylabel("correlation with neural RDM")
+    ax.set_title("Which representation best matches the brain?\\n(7 categories, 21 pairs, for all three)")
+    plt.tight_layout()
+    plt.show()
+else:
+    print("Not complete yet: finish Section 2's neural_rdm, Section 3's hypotheses, and Section 5.3/5.4's CNN RDM/RSA tasks first.")
+""",
+            "wp61-631-final-comparison",
+        ),
+        md(
+            """
+🟨 **QUESTION** · Choose an answer and check it
+
+> **Suppose the CNN RDM has a higher correlation with the neural RDM than
+> either theoretical hypothesis. What can we conclude?**
+""",
+            "wp61-631a-reflection",
+        ),
+        code(
+            """
+show_question("q-cnn-vs-hypotheses")
+""",
+            "wp61-632-q-cnn-vs-hypotheses",
+        ),
+        # --- 5.7 ---------------------------------------------------------
+        md("### 5.7 Takeaways", "wp61-633-header"),
+        md(
+            """
+- Embeddings represent complex inputs (like images) as numerical feature
+  vectors.
+- Different layers of a neural network can represent the same images
+  differently -- correspondence with any other representation is not
+  guaranteed to increase with depth.
+- RSA allows comparison between representations with different
+  dimensionalities, by comparing dissimilarity structure (RDMs) instead of
+  raw features.
+- Representational similarity does not establish identical underlying
+  computations -- a CNN and a brain region can produce similar RDMs
+  through very different mechanisms.
+- Results from one participant and a limited category set should be
+  interpreted cautiously.
+""",
+            "wp61-634-takeaways",
+        ),
+        md(
+            """
 ### Closing notes
 
 - An RDM is a summary under one chosen distance measure -- not a
   measure-free fact about the brain.
-- A 2-D MDS plot approximates an RDM; it does not reproduce it exactly, and
-  its axes are not independently meaningful.
-- A model-RDM correlation is descriptive evidence for one predeclared
-  hypothesis, not a causal or mechanistic claim, and not something a naive
-  p-value should be attached to here.
+- A model-RDM correlation (whether from a hand-built hypothesis or a CNN
+  layer) is descriptive evidence, not a causal or mechanistic claim, and
+  not something a naive p-value should be attached to here.
+- Comparing representations through RDMs -- rather than their raw features
+  -- is what let this notebook compare a 464-voxel brain representation
+  and a 512-feature CNN embedding at all.
 """,
             "wp61-507-closing",
         ),
@@ -1198,9 +1997,9 @@ def _build_cells(mode: str) -> list[dict]:
         return [c.render(mode) if isinstance(c, Blank) else c for c in section_items]
 
     cells += render_section(_section_2_rdm())
-    cells += _section_3_mds()
-    cells += render_section(_section_4_model_comparison())
-    cells += _section_5_interpret()
+    cells += render_section(_section_3_model_comparison())
+    cells += _section_4_interpret()
+    cells += render_section(_section_5_embeddings())
     return cells
 
 
@@ -1241,13 +2040,12 @@ def main() -> None:
     if do_student:
         nb = build_notebook("student")
         text = _serialize(nb)
-        for path in (LITE_TEMPLATE_PATH, PORTABLE_PATH, LITE_FILES_PORTABLE_COPY_PATH):
-            if args.write:
-                if _write_if_changed(path, text):
-                    changed.append(str(path.relative_to(REPO_ROOT)))
-            else:
-                if not path.exists() or path.read_text() != text:
-                    stale.append(str(path.relative_to(REPO_ROOT)))
+        if args.write:
+            if _write_if_changed(PORTABLE_PATH, text):
+                changed.append(str(PORTABLE_PATH.relative_to(REPO_ROOT)))
+        else:
+            if not PORTABLE_PATH.exists() or PORTABLE_PATH.read_text() != text:
+                stale.append(str(PORTABLE_PATH.relative_to(REPO_ROOT)))
 
     if do_reference:
         nb = build_notebook("reference")

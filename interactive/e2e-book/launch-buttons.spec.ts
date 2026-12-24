@@ -22,10 +22,12 @@ import { expect, test } from "@playwright/test";
 // WP57_RELEASE_REPORT.md) re-added chapters/chapter_{10,11,12} to the built
 // book -- chapter_10/placeholder.html and chapter_11/exercise_11.html as
 // titled placeholder stubs with no portable notebook, chapter_12/
-// exercise_12.html as a migrated exercise's transition page. This release
-// (WP61/WP61R, WP61D, see WPs/reports/WP61D_REPORT.md) migrates Exercise 11
-// too -- chapter_11/exercise_11.html is now a transition page, same
-// treatment as Chapter 12 -- see the tests at the end of this file.
+// exercise_12.html as a migrated exercise's transition page. WP61/WP61R/
+// WP61D migrated Exercise 11 to a transition page too, same treatment as
+// Chapter 12, for a while. WP73 (WPs/WP73_EXERCISE_11_EMBEDDINGS_CNN_RSA_COLAB_MIGRATION.md)
+// moves chapter_11/exercise_11.html back to a static Colab/local-only
+// download page -- the same treatment as Chapter 10 -- see the tests at
+// the end of this file.
 
 test("a page with no portable-notebook mapping (Introduction) gets no Colab button", async ({
   page,
@@ -133,10 +135,12 @@ test("Chapter 10 (Colab/local-only download page) gets no top-bar Colab button",
   await expect(page.locator('[data-testid="colab-launch-button"]')).toHaveCount(0);
 });
 
-// WP61D release: Chapter 11 also has a portable notebook (it is the
-// migrated JupyterLite student notebook now), so this is a deliberate
-// suppression, same treatment as Chapters 1-9/12 above.
-test("Chapter 11 (migrated to JupyterLite) gets no top-bar Colab button", async ({ page }) => {
+// WP73: Chapter 11 moved from a migrated JupyterLite transition page to a
+// static Colab/local-only download page (book/chapters/chapter_11/exercise_11.md),
+// the exact same pattern as Chapter 10 above -- its own body already
+// carries an explicit download + Colab link, so it gets no top-bar Colab
+// button either, for the same reason.
+test("Chapter 11 (Colab/local-only download page) gets no top-bar Colab button", async ({ page }) => {
   await page.goto("/ml-neuro-tutorials/chapters/chapter_11/exercise_11.html");
   await expect(page.locator('[data-testid="colab-launch-button"]')).toHaveCount(0);
 });

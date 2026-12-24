@@ -36,5 +36,21 @@ non-bibliographic resources), see [Resources](resources.md).
    2425-2430.
    [DOI: 10.1126/science.1063736](https://doi.org/10.1126/science.1063736).
    Cited in Exercise 11 (Embeddings and Representational Similarity
-   Analysis); see [Resources](resources.md) for the dataset's own
-   distribution page and the course's curated export.
+   Analysis), both for the neural response patterns and for the original
+   visual stimulus images Exercise 11's CNN section processes; see
+   [Resources](resources.md) for the dataset's own distribution page and
+   the course's curated export.
+
+6. N. Kriegeskorte, M. Mur, and P. Bandettini (2008). "Representational
+   similarity analysis -- connecting the branches of systems
+   neuroscience." *Frontiers in Systems Neuroscience*, 2, 4.
+   [DOI: 10.3389/neuro.06.004.2008](https://doi.org/10.3389/neuro.06.004.2008).
+   The RSA method Exercise 11 uses throughout, including to compare a
+   CNN's representation against the brain's.
+
+7. K. He, X. Zhang, S. Ren, and J. Sun (2016). "Deep residual learning for
+   image recognition." *Proceedings of the IEEE Conference on Computer
+   Vision and Pattern Recognition (CVPR)*, 770-778.
+   [DOI: 10.1109/CVPR.2016.90](https://doi.org/10.1109/CVPR.2016.90).
+   The ResNet architecture (ResNet-18, pretrained on ImageNet) Exercise 11
+   uses as its CNN embedding source, via `torchvision`.

@@ -51,22 +51,37 @@ class PretestCommandsExercise10(unittest.TestCase):
         self.assertFalse(any("exercise_10_notebook.py" in c for c in cmds))  # the legacy/standard name, not this exercise's
 
 
-class PretestCommandsExercise11And12(unittest.TestCase):
-    def test_standard_convention_exercises_get_full_command_set(self):
-        for n in (11, 12):
-            nn = f"{n:02d}"
-            exercise_cmds = _flat(pretest_commands([n], GATE_EXERCISE))
-            self.assertTrue(any(f"generate_exercise_{nn}_notebook.py --check" in c for c in exercise_cmds))
-            self.assertTrue(any(f"generate_exercise_{nn}_transition_page.py --check" in c for c in exercise_cmds))
-            self.assertTrue(any(f"test_exercise_{nn}_lite_notebook.py" in c for c in exercise_cmds))
-            self.assertTrue(any(f"test_exercise_{nn}_reference_execution.py" in c for c in exercise_cmds))
-            self.assertTrue(any(f"test_exercise_{nn}_transition_page.py" in c for c in exercise_cmds))
+class PretestCommandsExercise12(unittest.TestCase):
+    def test_standard_convention_exercise_gets_full_command_set(self):
+        exercise_cmds = _flat(pretest_commands([12], GATE_EXERCISE))
+        self.assertTrue(any("generate_exercise_12_notebook.py --check" in c for c in exercise_cmds))
+        self.assertTrue(any("generate_exercise_12_transition_page.py --check" in c for c in exercise_cmds))
+        self.assertTrue(any("test_exercise_12_lite_notebook.py" in c for c in exercise_cmds))
+        self.assertTrue(any("test_exercise_12_reference_execution.py" in c for c in exercise_cmds))
+        self.assertTrue(any("test_exercise_12_transition_page.py" in c for c in exercise_cmds))
 
     def test_reference_execution_only_runs_on_exercise_gate(self):
-        for n in (11, 12):
-            nn = f"{n:02d}"
-            prose_cmds = _flat(pretest_commands([n], GATE_PROSE))
-            self.assertFalse(any(f"test_exercise_{nn}_reference_execution.py" in c for c in prose_cmds), n)
+        prose_cmds = _flat(pretest_commands([12], GATE_PROSE))
+        self.assertFalse(any("test_exercise_12_reference_execution.py" in c for c in prose_cmds))
+
+
+class PretestCommandsExercise11(unittest.TestCase):
+    """WP73: Exercise 11's customPaths override drops the transition-page
+    generator/test and the lite_notebook test name -- it is legacy/
+    Colab-only now, the same shape as Exercise 10, not the standard
+    migrated-exercise convention Exercise 12 above still follows."""
+
+    def test_custom_convention_exercise_gets_its_own_command_set(self):
+        exercise_cmds = _flat(pretest_commands([11], GATE_EXERCISE))
+        self.assertTrue(any("generate_exercise_11_notebook.py --check" in c for c in exercise_cmds))
+        self.assertFalse(any("generate_exercise_11_transition_page.py" in c for c in exercise_cmds))
+        self.assertFalse(any("test_exercise_11_lite_notebook.py" in c for c in exercise_cmds))
+        self.assertTrue(any("test_exercise_11_notebook.py" in c for c in exercise_cmds))
+        self.assertTrue(any("test_exercise_11_reference_execution.py" in c for c in exercise_cmds))
+
+    def test_reference_execution_only_runs_on_exercise_gate(self):
+        prose_cmds = _flat(pretest_commands([11], GATE_PROSE))
+        self.assertFalse(any("test_exercise_11_reference_execution.py" in c for c in prose_cmds))
 
 
 class PretestCommandsExpensiveGating(unittest.TestCase):
@@ -104,19 +119,23 @@ class PostbuildCommandsSpecSelection(unittest.TestCase):
         self.assertIn("chapter10", args)
         self.assertNotIn("exercise-10-lite", args)
 
-    def test_exercise_11_contributes_only_its_lite_spec_not_a_nonexistent_page_spec(self):
+    def test_exercise_11_contributes_no_playwright_spec(self):
+        # WP73: Exercise 11 is legacy now (no JupyterLite template, so no
+        # exercise-11-lite.spec.ts contribution any more) and has no
+        # chapter11.spec.ts either -- it contributes zero spec names, so
+        # postbuild_commands emits no playwright command at all for an
+        # exercise-11-only selection (see the `if spec_args:` guard).
         cmds = postbuild_commands([11], [], GATE_EXERCISE, "book/_build/html")
         playwright_cmds = [c for c, _cwd in cmds if "playwright" in c]
-        args = playwright_cmds[0]
-        self.assertIn("exercise-11-lite", args)
-        self.assertNotIn("chapter11", args)  # chapter11.spec.ts does not exist
+        self.assertEqual(playwright_cmds, [])
 
     def test_union_across_10_11_12(self):
         cmds = postbuild_commands([10, 11, 12], [], GATE_EXERCISE, "book/_build/html")
         playwright_cmds = [c for c, _cwd in cmds if "playwright" in c]
         args = playwright_cmds[0]
-        for expected in ("chapter10", "exercise-11-lite", "exercise-12-lite"):
+        for expected in ("chapter10", "exercise-12-lite"):
             self.assertIn(expected, args)
+        self.assertNotIn("exercise-11-lite", args)
 
     def test_prose_gate_never_runs_playwright(self):
         cmds = postbuild_commands([9], [], GATE_PROSE, "book/_build/html")

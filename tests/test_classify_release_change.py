@@ -130,26 +130,39 @@ class PathClassification(unittest.TestCase):
         ):
             self.assertEqual(classify_path(path).exercise, 10, path)
 
-    def test_exercise_11_and_12_own_paths_are_exercise_scoped(self):
-        # WP70: Exercises 11 and 12 are fully migrated/published (WP57,
-        # WP61D) but were never added to the old 0[1-9]-only pattern list --
-        # any change to their own files silently forced the full gate.
-        for n in (11, 12):
-            nn = f"{n:02d}"
-            for path in (
-                f"scripts/generate_exercise_{nn}_notebook.py",
-                f"scripts/generate_exercise_{nn}_transition_page.py",
-                f"scripts/reference_notebooks/exercise_{nn}_reference.ipynb",
-                f"tests/test_exercise_{nn}_lite_notebook.py",
-                f"tests/test_exercise_{nn}_reference_execution.py",
-                f"tests/test_exercise_{nn}_transition_page.py",
-                f"book/lite/files/exercise_{nn}.ipynb",
-                f"book/lite/files/exercise_{nn}_portable.ipynb",
-                f"book/downloads/chapter_{nn}/exercise_{nn}_portable.ipynb",
-                f"book/chapters/chapter_{nn}/exercise_{nn}.ipynb",
-                f"interactive/e2e-book/exercise-{nn}-lite.spec.ts",
-            ):
-                self.assertEqual(classify_path(path).exercise, n, path)
+    def test_exercise_12_own_paths_are_exercise_scoped(self):
+        # WP70: Exercise 12 is fully migrated/published (WP57) but was
+        # never added to the old 0[1-9]-only pattern list -- any change to
+        # its own files silently forced the full gate.
+        for path in (
+            "scripts/generate_exercise_12_notebook.py",
+            "scripts/generate_exercise_12_transition_page.py",
+            "scripts/reference_notebooks/exercise_12_reference.ipynb",
+            "tests/test_exercise_12_lite_notebook.py",
+            "tests/test_exercise_12_reference_execution.py",
+            "tests/test_exercise_12_transition_page.py",
+            "book/lite/files/exercise_12.ipynb",
+            "book/lite/files/exercise_12_portable.ipynb",
+            "book/downloads/chapter_12/exercise_12_portable.ipynb",
+            "book/chapters/chapter_12/exercise_12.ipynb",
+            "interactive/e2e-book/exercise-12-lite.spec.ts",
+        ):
+            self.assertEqual(classify_path(path).exercise, 12, path)
+
+    def test_exercise_11_own_paths_are_exercise_scoped(self):
+        # WP70's original gap (Exercise 11 never added to the old
+        # 0[1-9]-only pattern list) still applies, under WP73's revised,
+        # legacy/Colab-only file set (its own customPaths override --
+        # no transition-page generator/test, no lite-served copies, no
+        # exercise-11-lite.spec.ts any more).
+        for path in (
+            "scripts/generate_exercise_11_notebook.py",
+            "scripts/reference_notebooks/exercise_11_reference.ipynb",
+            "tests/test_exercise_11_notebook.py",
+            "tests/test_exercise_11_reference_execution.py",
+            "book/downloads/chapter_11/exercise_11_portable.ipynb",
+        ):
+            self.assertEqual(classify_path(path).exercise, 11, path)
 
     def test_exercise_09_extra_support_files_are_exercise_scoped(self):
         # Previously fell through to "shared script"/"shared Python test"
@@ -479,7 +492,7 @@ class ClassifyWP70ExerciseRegistryGateDecisions(unittest.TestCase):
         self.assertEqual(result.exercises, [10])
 
     def test_exercise_11_only_change_selects_narrow_exercise_11_gate(self):
-        changed = [ChangedPath("M", "book/lite/files/exercise_11.ipynb")]
+        changed = [ChangedPath("M", "book/downloads/chapter_11/exercise_11_portable.ipynb")]
         result = classify(
             base=TRUSTWORTHY_BASE, head_ref="HEAD", raw_changed=changed, repo_root=Path("."),
             prose_checker=_stub_prose_checker({11: False}),
@@ -510,7 +523,7 @@ class ClassifyWP70ExerciseRegistryGateDecisions(unittest.TestCase):
     def test_changes_spanning_exercises_10_11_and_12_union_their_narrow_gates(self):
         changed = [
             ChangedPath("M", "scripts/generate_exercise_10_deep_learning_notebook.py"),
-            ChangedPath("M", "book/lite/files/exercise_11.ipynb"),
+            ChangedPath("M", "book/downloads/chapter_11/exercise_11_portable.ipynb"),
             ChangedPath("M", "book/chapters/chapter_12/exercise_12.ipynb"),
         ]
         result = classify(

@@ -3,13 +3,15 @@
 WP41 section 4.3/12: one machine-readable manifest for Exercises 1-12, with
 unique routes/paths across entries. WP49 deploys Exercises 1-8 (migrated)
 to production; WP52 adds Exercise 9 to that migrated/published set; WP57
-(WPs/reports/WP57_RELEASE_REPORT.md) adds Exercise 12; this release
-(WPs/reports/WP61D_REPORT.md) adds Exercise 11. Exercise 10 stays legacy
-(no lite wiring) -- its book page is a titled Colab/local-only download
-page, not an in-browser JupyterLite notebook -- see
+(WPs/reports/WP57_RELEASE_REPORT.md) adds Exercise 12; WP61D added
+Exercise 11 to the migrated set too, for a while. WP73
+(WPs/WP73_EXERCISE_11_EMBEDDINGS_CNN_RSA_COLAB_MIGRATION.md) moves
+Exercise 11 back to legacy, alongside Exercise 10 -- both book pages are
+titled Colab/local-only download pages, not in-browser JupyterLite
+notebooks, since both now use PyTorch (no Pyodide wheel) -- see
 book/config/exercise_manifest.json's own $comment and
 WPs/reports/WP49_REPORT.md / WPs/reports/WP52_REPORT.md /
-WPs/reports/WP57_RELEASE_REPORT.md / WPs/reports/WP61D_REPORT.md.
+WPs/reports/WP57_RELEASE_REPORT.md / WPs/reports/WP73_REPORT.md.
 
 Run:
     .venv/bin/python -m unittest discover -s tests -p 'test_exercise_manifest.py'
@@ -86,14 +88,15 @@ class ExerciseManifest(unittest.TestCase):
                     self.assertIsInstance(path, str, (key, cp))
                     self.assertFalse(path.startswith("/"), path)
 
-    def test_only_exercises_1_through_9_11_and_12_are_migrated(self):
+    def test_only_exercises_1_through_9_and_12_are_migrated(self):
         # WP49/WP52: Exercises 1-9 are deployed to production. WP57 added
-        # Exercise 12; this release (WPs/reports/WP61D_REPORT.md) adds
-        # Exercise 11. Exercise 10 stays legacy -- its book page is a
-        # titled Colab/local-only download page, not migrated/active
-        # in-browser content.
+        # Exercise 12. WP61D added Exercise 11 to this set too, for a
+        # while; WP73 (WPs/WP73_EXERCISE_11_EMBEDDINGS_CNN_RSA_COLAB_MIGRATION.md)
+        # moves it back to legacy -- its book page is a titled
+        # Colab/local-only download page, same as Exercise 10, since it
+        # now uses PyTorch (no Pyodide wheel, like Exercise 10).
         migrated = [e["number"] for e in self.exercises if e["migrationState"] == "migrated"]
-        self.assertEqual(migrated, [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12])
+        self.assertEqual(migrated, [1, 2, 3, 4, 5, 6, 7, 8, 9, 12])
         for e in self.exercises:
             self.assertIn(e["migrationState"], {"migrated", "legacy"})
 

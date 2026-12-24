@@ -64,14 +64,22 @@ class RealManifestSmokeTest(unittest.TestCase):
     def test_all_exercise_numbers_is_1_through_12(self):
         self.assertEqual(exercise_registry.all_exercise_numbers(), list(range(1, 13)))
 
-    def test_jupyterlite_numbers_excludes_only_exercise_10(self):
-        self.assertEqual(exercise_registry.jupyterlite_exercise_numbers(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12])
+    def test_jupyterlite_numbers_excludes_exercises_10_and_11(self):
+        # WP73 moved Exercise 11 from migrated to legacy, alongside
+        # Exercise 10 -- both now use PyTorch, which has no Pyodide wheel.
+        self.assertEqual(exercise_registry.jupyterlite_exercise_numbers(), [1, 2, 3, 4, 5, 6, 7, 8, 9, 12])
 
     def test_exercise_10_has_no_jupyterlite_or_lite_notebooks(self):
         e10 = exercise_registry.get_exercise(10)
         self.assertFalse(e10.jupyterlite_supported)
         self.assertEqual(e10.lite_notebooks, ())
         self.assertEqual(e10.lite_spec_paths, ())
+
+    def test_exercise_11_has_no_jupyterlite_or_lite_notebooks(self):
+        e11 = exercise_registry.get_exercise(11)
+        self.assertFalse(e11.jupyterlite_supported)
+        self.assertEqual(e11.lite_notebooks, ())
+        self.assertEqual(e11.lite_spec_paths, ())
 
     def test_exercise_10_custom_paths_override_the_convention(self):
         e10 = exercise_registry.get_exercise(10)
@@ -106,10 +114,13 @@ class RealManifestSmokeTest(unittest.TestCase):
     def test_available_specs_are_existence_checked_against_real_tree(self):
         e11 = exercise_registry.get_exercise(11)
         e12 = exercise_registry.get_exercise(12)
-        # exercise-11-lite.spec.ts / exercise-12-lite.spec.ts exist.
-        self.assertEqual(exercise_registry.available_lite_spec_names(e11), ["exercise-11-lite"])
+        # WP73: Exercise 11 is legacy now (jupyterlite_supported=False, so
+        # its std lite_spec_paths is already empty by construction) and
+        # exercise-11-lite.spec.ts was deleted -- either way, no lite spec.
+        # exercise-12-lite.spec.ts still exists.
+        self.assertEqual(exercise_registry.available_lite_spec_names(e11), [])
         self.assertEqual(exercise_registry.available_lite_spec_names(e12), ["exercise-12-lite"])
-        # chapter11.spec.ts / chapter12.spec.ts do not.
+        # chapter11.spec.ts / chapter12.spec.ts do not exist.
         self.assertEqual(exercise_registry.available_page_spec_names(e11), [])
         self.assertEqual(exercise_registry.available_page_spec_names(e12), [])
 
