@@ -122,11 +122,17 @@ class PreSyllabusArchiveContentTests(unittest.TestCase):
 
 class ExerciseOneThroughTwelveTitles(unittest.TestCase):
     def _title_of(self, n: int) -> str:
-        # Exercises 1-12 are all real, published notebooks (their own
-        # canonical page is the .ipynb, title in the first cell) -- WP61D
-        # published Exercise 11, which had been the last one still on a
-        # plain-Markdown placeholder stub.
+        # Exercises 1-12 are all real, published pages. Most are notebooks
+        # (their own canonical page is the .ipynb, title in the first
+        # cell). WP73 moved Exercise 11 to a static Colab/local-only
+        # download page (book/chapters/chapter_11/exercise_11.md, the same
+        # pattern Exercise 10's own placeholder.md already used) -- its
+        # title is the first Markdown line instead.
         import json
+
+        if n == 11:
+            path = REPO_ROOT / "book" / "chapters" / "chapter_11" / "exercise_11.md"
+            return path.read_text(encoding="utf-8").splitlines()[0].strip().lstrip("#").strip()
 
         path = REPO_ROOT / "book" / "chapters" / f"chapter_{n:02d}" / f"exercise_{n:02d}.ipynb"
         nb = json.loads(path.read_text(encoding="utf-8"))
@@ -159,7 +165,12 @@ class ExerciseOneThroughTwelveTitles(unittest.TestCase):
 class NoFinalProjectReferences(unittest.TestCase):
     def test_no_final_project_reference_in_any_exercise_1_to_12_page(self):
         for n in range(1, 13):
-            path = REPO_ROOT / "book" / "chapters" / f"chapter_{n:02d}" / f"exercise_{n:02d}.ipynb"
+            if n == 11:
+                # WP73: Exercise 11's page is now exercise_11.md, not .ipynb
+                # -- see _title_of's own comment above.
+                path = REPO_ROOT / "book" / "chapters" / "chapter_11" / "exercise_11.md"
+            else:
+                path = REPO_ROOT / "book" / "chapters" / f"chapter_{n:02d}" / f"exercise_{n:02d}.ipynb"
             text = path.read_text(encoding="utf-8").lower()
             for needle in FINAL_PROJECT_NEEDLES:
                 self.assertNotIn(needle, text, (n, needle))
