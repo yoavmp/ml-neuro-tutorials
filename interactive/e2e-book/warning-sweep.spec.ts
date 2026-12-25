@@ -22,7 +22,11 @@ import { expect, test, type Page } from "@playwright/test";
 
 test.setTimeout(240_000);
 
-const EXERCISES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12];
+// WP73: Exercise 11 dropped out of this sweep -- it moved to
+// Colab/local-Jupyter-only (a PyTorch/ResNet-18 embeddings section has no
+// JupyterLite/Pyodide wheel), the same reason Exercise 10 was never in
+// this list.
+const EXERCISES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12];
 
 async function waitForKernelIdle(page: Page, timeoutMs = 600_000) {
   await page.waitForFunction(
