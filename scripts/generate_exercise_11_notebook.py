@@ -230,13 +230,36 @@ def upper_triangle(matrix):
     return matrix[idx]
 
 
-def add_cell_borders(ax, n):
-    """Thin black lines between every row/column of an n x n heatmap --
-    used on every RDM figure in this notebook so individual cells are easy
-    to pick out by eye, not just by color."""
-    for i in range(1, n):
-        ax.axhline(i - 0.5, color="black", linewidth=0.6)
-        ax.axvline(i - 0.5, color="black", linewidth=0.6)
+def draw_rdm(ax, matrix, categories, cmap="viridis", vmin=None, vmax=None, highlight_cells=None):
+    """Draws a category x category matrix (an RDM, or a 0/1 model RDM) as
+    a pcolormesh grid: explicit cell boundaries, flat shading, and black
+    cell edges drawn by pcolormesh itself -- avoids the thin sliver of a
+    neighboring cell's color that separately overlaying gridlines on top
+    of imshow can leave at a cell boundary. Tick labels are centered on
+    their cells; the y-axis matches this notebook's established
+    imshow(origin="upper") convention (the first category at the top).
+    Returns the QuadMesh (pass to plt.colorbar() exactly like imshow's
+    own return value).
+
+    `highlight_cells`, if given, is an iterable of (row, col) index pairs
+    outlined in red -- used by the interactive activities' cell
+    highlighting; works identically for a 7x7 or an 8x8 matrix."""
+    n = len(categories)
+    edges = np.arange(n + 1) - 0.5
+    mesh = ax.pcolormesh(edges, edges, matrix, cmap=cmap, vmin=vmin, vmax=vmax, shading="flat", edgecolors="black", linewidth=0.6)
+    ax.set_xlim(edges[0], edges[-1])
+    ax.set_ylim(edges[-1], edges[0])
+    ax.set_xticks(range(n))
+    ax.set_yticks(range(n))
+    ax.set_xticklabels(categories, rotation=45, ha="right")
+    ax.set_yticklabels(categories)
+    ax.set_aspect("equal")
+    if highlight_cells:
+        import matplotlib.patches as mpatches
+
+        for (r, c) in highlight_cells:
+            ax.add_patch(mpatches.Rectangle((c - 0.5, r - 0.5), 1, 1, fill=False, edgecolor="red", linewidth=2.5))
+    return mesh
 
 
 def rdm_is_ready(rdm, n):
@@ -602,9 +625,7 @@ recognition.
 We load a small, already-prepared part of the dataset: for each of 12
 scanning runs and each of 8 categories, one **response pattern** across the
 retained VT voxels -- that category's recorded activity, averaged across
-its retained time points within the run. Preprocessing details, exclusions,
-and source information are documented in
-[haxby_rsa_patterns.manifest.json](https://raw.githubusercontent.com/yoavmp/ml-neuro-tutorials/main/book/lite/files/data/haxby_rsa_patterns.manifest.json).
+its retained time points within the run.
 
 Each loaded row is one (run, category) pattern; each `voxel_####` column is
 one VT voxel. These are **category-level** patterns -- the original
@@ -867,12 +888,7 @@ graceful fallback message appears if the check above has not passed yet.
             """
 if "neural_rdm" in globals() and not np.allclose(neural_rdm, 0.0) and neural_rdm.shape == (len(CATEGORIES), len(CATEGORIES)) and np.all(np.isfinite(neural_rdm)):
     fig, ax = plt.subplots(figsize=(5.2, 4.4))
-    im = ax.imshow(neural_rdm, cmap="viridis")
-    add_cell_borders(ax, len(CATEGORIES))
-    ax.set_xticks(range(len(CATEGORIES)))
-    ax.set_yticks(range(len(CATEGORIES)))
-    ax.set_xticklabels(CATEGORIES, rotation=45, ha="right")
-    ax.set_yticklabels(CATEGORIES)
+    im = draw_rdm(ax, neural_rdm, CATEGORIES, cmap="viridis")
     ax.set_title("Neural RDM (correlation distance)")
     plt.colorbar(im, ax=ax, label="1 - correlation", fraction=0.046, pad=0.04)
     plt.tight_layout()
@@ -933,10 +949,7 @@ if "neural_rdm" in globals() and not np.allclose(neural_rdm, 0.0):
     face_match_r = np.corrcoef(upper_triangle(neural_rdm), upper_triangle(face_hypothesis_rdm))[0, 1]
 
     fig, axes = plt.subplots(1, 2, figsize=(9, 3.6))
-    axes[0].imshow(face_hypothesis_rdm, cmap="Greys")
-    add_cell_borders(axes[0], len(CATEGORIES))
-    axes[0].set_xticks(range(len(CATEGORIES))); axes[0].set_yticks(range(len(CATEGORIES)))
-    axes[0].set_xticklabels(CATEGORIES, rotation=45, ha="right"); axes[0].set_yticklabels(CATEGORIES)
+    draw_rdm(axes[0], face_hypothesis_rdm, CATEGORIES, cmap="Greys")
     axes[0].set_title("Face-vs-other model RDM")
     axes[1].bar(["Face vs. other\\nmodel match"], [face_match_r], color="tab:blue")
     axes[1].set_ylim(-1, 1)
@@ -1091,11 +1104,7 @@ def _grouping_render(_change=None):
         )[0, 1]
 
         fig, axes = plt.subplots(1, 2, figsize=(9, 3.6))
-        axes[0].imshow(hyp_rdm, cmap="Greys")
-        add_cell_borders(axes[0], len(_GROUPING_CATEGORIES))
-        axes[0].set_xticks(range(len(_GROUPING_CATEGORIES))); axes[0].set_yticks(range(len(_GROUPING_CATEGORIES)))
-        axes[0].set_xticklabels(_GROUPING_CATEGORIES, rotation=45, ha="right")
-        axes[0].set_yticklabels(_GROUPING_CATEGORIES)
+        draw_rdm(axes[0], hyp_rdm, _GROUPING_CATEGORIES, cmap="Greys")
         axes[0].set_title(f"Group A: {sorted(group_a)}")
         axes[1].bar(["your grouping"], [match_r], color="tab:orange")
         axes[1].set_ylim(-1, 1)
@@ -1178,7 +1187,6 @@ categories' average voxel-response patterns underneath.
             """
 # ---- "Correlation vs. Euclidean distance" -- native interactive activity ----
 from sklearn.metrics import pairwise_distances
-import matplotlib.patches as mpatches
 
 _CORR_RDM = correlation_distance_rdm(CATEGORY_PATTERNS)
 _EUCL_RDM = pairwise_distances(CATEGORY_PATTERNS, metric="euclidean")
@@ -1189,14 +1197,8 @@ _distance_output = widgets.Output()
 
 
 def _draw_rdm_with_highlight(ax, rdm, title, i, j):
-    im = ax.imshow(rdm, cmap="viridis")
-    add_cell_borders(ax, len(CATEGORIES))
-    ax.set_xticks(range(len(CATEGORIES))); ax.set_yticks(range(len(CATEGORIES)))
-    ax.set_xticklabels(CATEGORIES, rotation=45, ha="right")
-    ax.set_yticklabels(CATEGORIES)
+    im = draw_rdm(ax, rdm, CATEGORIES, cmap="viridis", highlight_cells={(i, j), (j, i)})
     ax.set_title(title)
-    for (r, c) in {(i, j), (j, i)}:
-        ax.add_patch(mpatches.Rectangle((c - 0.5, r - 0.5), 1, 1, fill=False, edgecolor="red", linewidth=2.5))
     return im
 
 
@@ -1485,11 +1487,23 @@ if "embeddings" in globals() and embeddings.shape == (len(IMAGE_PATHS), 512):
     print("first 3 images, first 6 features:")
     print(np.round(embeddings[:3, :6], 3))
 
-    fig, ax = plt.subplots(figsize=(8, 3))
-    im = ax.imshow(embeddings[:40, :80], aspect="auto", cmap="viridis")
-    ax.set_xlabel("embedding feature index (first 80 of 512)")
-    ax.set_ylabel("image index (first 40)")
-    ax.set_title("A slice of the embedding matrix")
+    # Five images per category (deterministic: the first five of each
+    # category in IMAGE_PATHS/IMAGE_CATEGORIES order), grouped by category
+    # so a reader can see both within-category similarity and
+    # between-category differences in the same figure.
+    _preview_categories_arr = np.array(IMAGE_CATEGORIES)
+    _preview_rows = np.concatenate([np.where(_preview_categories_arr == c)[0][:5] for c in CATEGORIES])
+    _preview_embeddings = embeddings[_preview_rows][:, :80]
+
+    fig, ax = plt.subplots(figsize=(8, 4.5))
+    im = ax.imshow(_preview_embeddings, aspect="auto", cmap="viridis")
+    for i in range(5, len(_preview_rows), 5):
+        ax.axhline(i - 0.5, color="black", linewidth=0.8)
+    ax.set_yticks([5 * k + 2 for k in range(len(CATEGORIES))])
+    ax.set_yticklabels(CATEGORIES)
+    ax.set_xlabel("Embedding feature index (first 80 of 512)")
+    ax.set_ylabel("Image category")
+    ax.set_title("CNN embeddings -- five images per category")
     plt.colorbar(im, ax=ax, fraction=0.03, pad=0.02)
     plt.tight_layout()
     plt.show()
@@ -1606,10 +1620,7 @@ if "cnn_rdm" in globals() and cnn_rdm.shape == neural_rdm.shape and np.all(np.is
 
     fig, axes = plt.subplots(1, 2, figsize=(10.5, 4.4))
     for ax, rdm, title in ((axes[0], neural_rdm, "Neural RDM"), (axes[1], cnn_rdm, "CNN RDM (ResNet-18)")):
-        im = ax.imshow(rdm, cmap="viridis", vmin=shared_vmin, vmax=shared_vmax)
-        add_cell_borders(ax, len(CATEGORIES))
-        ax.set_xticks(range(len(CATEGORIES))); ax.set_yticks(range(len(CATEGORIES)))
-        ax.set_xticklabels(CATEGORIES, rotation=45, ha="right"); ax.set_yticklabels(CATEGORIES)
+        im = draw_rdm(ax, rdm, CATEGORIES, cmap="viridis", vmin=shared_vmin, vmax=shared_vmax)
         ax.set_title(title)
     fig.colorbar(im, ax=axes, label="1 - correlation", fraction=0.025, pad=0.02)
     plt.show()
@@ -1823,10 +1834,7 @@ def _layer_render(_change=None):
 
         fig, axes = plt.subplots(1, 3, figsize=(14.5, 4.2), gridspec_kw={"width_ratios": [1, 1, 1.1]}, constrained_layout=True)
         for ax, m, title in ((axes[0], neural_m, "Neural RDM"), (axes[1], rdm, f"CNN RDM ({name})")):
-            im = ax.imshow(m, cmap="viridis", vmin=_LAYER_GLOBAL_VMIN, vmax=_LAYER_GLOBAL_VMAX)
-            add_cell_borders(ax, len(categories))
-            ax.set_xticks(range(len(categories))); ax.set_yticks(range(len(categories)))
-            ax.set_xticklabels(categories, rotation=45, ha="right"); ax.set_yticklabels(categories)
+            im = draw_rdm(ax, m, categories, cmap="viridis", vmin=_LAYER_GLOBAL_VMIN, vmax=_LAYER_GLOBAL_VMAX)
             ax.set_title(title)
         fig.colorbar(im, ax=[axes[0], axes[1]], label="1 - correlation", fraction=0.025, pad=0.02)
 
