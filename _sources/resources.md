@@ -27,10 +27,14 @@ For citable works, see [References](references.md).
 - [Haxby et al. (2001) dataset](https://www.pymvpa.org/datadb/haxby2001.html) --
   the PyMVPA project's distribution page (data, documentation, and license).
   Licensed CC BY-SA 3.0 (Creative Commons Attribution-ShareAlike 3.0);
-  Exercise 11 uses subject 2's data.
+  Exercise 11 uses subject 2's neural data, and the original visual
+  stimulus images themselves (same dataset, same license).
 - This course's own <a href="lite/files/data/haxby_rsa_patterns.manifest.json"><code>haxby_rsa_patterns.manifest.json</code></a> --
   the extraction method, provenance, and license for the small, derived
   run x category x voxel export Exercise 11 loads.
+- [ImageNet](https://www.image-net.org/) -- the 1.2-million-image, 1,000-
+  category dataset the pretrained ResNet-18 used in Exercise 11 was
+  trained on (training performed by `torchvision`, not by this course).
 
 ## Python and Jupyter documentation
 
@@ -46,5 +50,11 @@ For citable works, see [References](references.md).
 - [Google Colab](https://colab.research.google.com/) -- an alternative way
   to run a downloaded exercise notebook outside the browser platform above.
 - [PyTorch documentation](https://pytorch.org/docs/stable/) -- the deep
-  learning library used in Exercise 10, which runs in Colab or local
-  Jupyter only (see [Introduction](intro.md) for installation).
+  learning library used in Exercises 10 and 11, both of which run in
+  Colab or local Jupyter only (see [Introduction](intro.md) for
+  installation).
+- [torchvision documentation](https://pytorch.org/vision/stable/index.html) --
+  pretrained models (ResNet-18) and image preprocessing, used in
+  Exercise 11.
+- [nilearn documentation](https://nilearn.github.io/stable/index.html) --
+  used in Exercise 11 to download the original Haxby stimulus images.

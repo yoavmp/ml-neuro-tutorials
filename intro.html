@@ -65,7 +65,7 @@
     <script>DOCUMENTATION_OPTIONS.pagename = 'intro';</script>
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
     <script src="_static/sidebar-toggle-fix.js?v=6a6248a4"></script>
-    <script src="_static/launch-buttons.js?v=28b83b2a"></script>
+    <script src="_static/launch-buttons.js?v=e0df7beb"></script>
     <script src="_static/activity-resize.js?v=0d9766a4"></script>
     <script src="_static/widgets/app/assets/index-C4AAAg2u.js?v=5da19039"></script>
     <link rel="index" title="Index" href="genindex.html" />
@@ -433,7 +433,7 @@
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#using-the-notebooks">Using the notebooks</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#opening-an-old-downloaded-copy-later">Opening an old downloaded copy later</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#working-locally-optional">Working locally (optional)</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#pytorch-for-exercise-10-optional">PyTorch for Exercise 10 (optional)</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#pytorch-for-exercises-10-and-11-optional">PyTorch for Exercises 10 and 11 (optional)</a></li>
 </ul>
 </li>
 </ul>
@@ -506,18 +506,20 @@ Python (Pyodide), not a locally installed one, and Google Colab’s runtime
 Python version is set by Colab itself – neither is guaranteed to be exactly
 3.11.</p>
 </section>
-<section id="pytorch-for-exercise-10-optional">
-<h3>PyTorch for Exercise 10 (optional)<a class="headerlink" href="#pytorch-for-exercise-10-optional" title="Link to this heading">#</a></h3>
-<p>Exercise 10 (Deep Learning) additionally uses PyTorch, which is not one of
-the packages above and is not available in this site’s in-browser
-notebooks – that exercise runs in Colab or local Jupyter only (see its own
-page in <a class="reference internal" href="contents.html"><span class="std std-doc">Contents</span></a>). The notebook installs PyTorch itself the
-first time it runs, so no setup is required; if you would rather install it
-ahead of time in a local environment, follow
+<section id="pytorch-for-exercises-10-and-11-optional">
+<h3>PyTorch for Exercises 10 and 11 (optional)<a class="headerlink" href="#pytorch-for-exercises-10-and-11-optional" title="Link to this heading">#</a></h3>
+<p>Exercise 10 (Deep Learning) and Exercise 11 (Embeddings and RSA)
+additionally use PyTorch, which is not one of the packages above and is
+not available in this site’s in-browser notebooks – both exercises run in
+Colab or local Jupyter only (see their own pages in <a class="reference internal" href="contents.html"><span class="std std-doc">Contents</span></a>).
+Exercise 11 also uses <code class="docutils literal notranslate"><span class="pre">torchvision</span></code> (a pretrained ResNet-18) and <code class="docutils literal notranslate"><span class="pre">nilearn</span></code>
+(to download the original stimulus images). Every notebook installs what
+it needs itself the first time it runs, so no setup is required; if you
+would rather install PyTorch ahead of time in a local environment, follow
 <a class="reference external" href="https://pytorch.org/get-started/locally/">PyTorch’s own installation instructions</a>,
 which pick the right command for your operating system and hardware, for
 example a CPU-only install:</p>
-<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>torch
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>pip<span class="w"> </span>install<span class="w"> </span>torch<span class="w"> </span>torchvision
 </pre></div>
 </div>
 </section>
@@ -586,7 +588,7 @@ example a CPU-only install:</p>
 <li class="toc-h2 nav-item toc-entry"><a class="reference internal nav-link" href="#using-the-notebooks">Using the notebooks</a><ul class="nav section-nav flex-column">
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#opening-an-old-downloaded-copy-later">Opening an old downloaded copy later</a></li>
 <li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#working-locally-optional">Working locally (optional)</a></li>
-<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#pytorch-for-exercise-10-optional">PyTorch for Exercise 10 (optional)</a></li>
+<li class="toc-h3 nav-item toc-entry"><a class="reference internal nav-link" href="#pytorch-for-exercises-10-and-11-optional">PyTorch for Exercises 10 and 11 (optional)</a></li>
 </ul>
 </li>
 </ul>
