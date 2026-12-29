@@ -57,6 +57,9 @@ async function open(page: Page) {
   await page.goto(NOTEBOOK_URL, { waitUntil: "load" });
   // Attached, not visible: the toolbar folds this label away on narrow screens.
   await expect(page.locator("text=Python (Pyodide)").first()).toBeAttached({ timeout: 60_000 });
+  // JupyterLab can drop a Run All that arrives before the kernel is ready,
+  // which happens on a deployed site, where files load over the network.
+  await expect(page.locator(".jp-Notebook-ExecutionIndicator").first()).toHaveAttribute("data-status", "idle", { timeout: 120_000 });
 }
 
 async function runAllCells(page: Page) {
