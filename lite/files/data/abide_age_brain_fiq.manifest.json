@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "source": "abide_modeling_data.load_modeling_frame(), filtered to age.notna() -- identical mask/order to export_abide_lite_data.py",
+  "file": "abide_age_brain_fiq.csv",
+  "sha256": "1aa1ca926030711912ef8b5f6ede1a963030950799df8a482f30eb393032bca1",
+  "participant_count": 1004,
+  "columns": [
+    "age",
+    "sex",
+    "fiq"
+  ],
+  "sex_labels": {
+    "1": "Male",
+    "2": "Female"
+  },
+  "fiq_missing_count": 96,
+  "alignment_note": "Row-for-row aligned with abide_age_brain.csv; 'age' is included only so that --check can verify this."
+}
