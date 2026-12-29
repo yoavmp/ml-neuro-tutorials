@@ -58,7 +58,7 @@ different device or browser.
 **Opened this exercise before?** Your browser keeps showing your own saved
 copy, which may be an earlier version. To load the current version, first click
 **Download my notebook** to keep your work, and then click **Reset from course
-template**. The current version starts with Section 1, "Leaky Pipelines".
+template**. The current version predicts age from the ABIDE data throughout.
 
 If you would rather work outside the browser, <a href="{DOWNLOAD_URL}">download
 the same notebook</a> and open it in a local Jupyter installation, or in

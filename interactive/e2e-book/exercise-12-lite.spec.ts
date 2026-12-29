@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Real-browser proof for Exercise 12 ("Common Mistakes and Pitfalls", WP74)
+// Real-browser proof for Exercise 12 ("Common Mistakes and Pitfalls", WP75)
 // against the combined jupyter-book + jupyter-lite build. Repairs are typed
 // in from the committed reference notebook, so this spec can never drift from
 // the solutions the Python tests verify. Set EXERCISE_12_BASE_URL to run the
@@ -26,8 +26,8 @@ const readCells = (file: string): Cell[] =>
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const reference = readCells(path.join(root, "scripts/reference_notebooks/exercise_12_reference.ipynb"));
 const repairs = reference
-  .filter((c) => c.metadata.tags?.some((t) => t.startsWith("wp74-repair-")))
-  .map((c) => ({ name: c.metadata.tags![0]!.replace("wp74-repair-", ""), source: (c.source as string).trim() }));
+  .filter((c) => c.metadata.tags?.some((t) => t.startsWith("wp75-repair-")))
+  .map((c) => ({ name: c.metadata.tags![0]!.replace("wp75-repair-", ""), source: (c.source as string).trim() }));
 
 async function scrollWindowed(page: Page, fraction: number) {
   await page.evaluate((f) => {
@@ -71,7 +71,7 @@ async function runAllCells(page: Page) {
 }
 
 async function replaceAndRun(page: Page, name: string, source: string) {
-  const cell = await scrollToVisible(page, `your_${name} = keep_copy(`);
+  const cell = await scrollToVisible(page, `your_${name} = freeze(`);
   await cell.locator(".cm-content").first().click();
   await page.keyboard.press(`${MOD}+A`);
   await page.keyboard.press("Backspace");
@@ -99,60 +99,59 @@ test("untouched template: Run All gives no errors, and no starter passes as repa
   for (const heading of [
     "Exercise 12: Common Mistakes and Pitfalls",
     "1. Leaky Pipelines",
-    "1.1.1 Fitting a scaler on training and validation rows",
-    "1.1.2 Fitting PCA on training and validation rows",
-    "1.1.3 Selecting features before cross-validation",
-    "1.2.1 Including y directly in X",
-    "1.2.2 Including y before PCA",
+    "1.1.1 Fitting the scaler before splitting",
+    "1.1.2 Fitting PCA before splitting",
+    "1.1.3 Selecting features using validation labels",
+    "1.2.1 Including age in X",
+    "1.2.2 Including age in PCA",
     "1.3.1 Selecting tree depth by training MSE",
-    "1.3.2 Test-set peeking",
-    "1.3.3 Reporting the winning CV score as final performance",
-    "1.4 Participant leakage and the wrong split for the question",
-    "2. Ignoring Feature Scale",
+    "1.3.2 Choosing Ridge alpha on the test set",
+    "1.3.3 Reporting the winning CV score",
+    "2. Ignoring Feature Scales",
     "Closing",
   ]) {
     expect([...seen]).toContain(heading);
   }
-  expect(text).toContain("Your version is not verified yet");
+  expect(text).toContain("1004 participants, 360 cortical features");
+  expect(text).toContain("681 training and 227 validation participants with a known FIQ");
+  expect(text).toContain("Your code still repeats the mistake.");
   expect(text).not.toContain("Repair verified");
-  for (const gone of ["majority", "Balanced accuracy", "Confusion matrix", "A High-Accuracy Classifier"]) {
+  for (const gone of ["simulated", "1.4", "Participant leakage", "reaction_time", "EEG", "voxel", "majority", "Confusion matrix"]) {
     expect(text).not.toContain(gone);
   }
 
-  // The first ten rows: P01 in A-H, then P02 in A and B.
-  const trials = await scrollToVisible(page, "trials.head(10)");
-  const rows = await trials.locator("tbody tr").evaluateAll((trs) =>
-    trs.map((tr) => [...tr.querySelectorAll("td")].slice(0, 2).map((td) => td.textContent!.trim()).join("")),
-  );
-  expect(rows).toEqual(["P01A", "P01B", "P01C", "P01D", "P01E", "P01F", "P01G", "P01H", "P02A", "P02B"]);
+  // One graph per example, and only in the cell the student repairs.
+  for (const { name } of repairs) {
+    const starter = await scrollToVisible(page, `your_${name} = freeze(`);
+    await expect(starter, name).toContainText("Your code still repeats the mistake.");
+    await expect(starter.locator(".jp-OutputArea img"), name).toHaveCount(1);
+  }
 });
 
 test("activities respond at their extremes without accumulating plots", async ({ page }) => {
   await open(page);
   await runAllCells(page);
 
-  // [activity call, text at the left end of its first slider, text at the right end]
-  for (const [call, first, last] of [
-    ["explore_scaler()", "spread shift=1:", "spread shift=8:"],
-    ["explore_selection()", "10 voxels available, 10 selected", "10,000 voxels available, 20 selected"],
-    ["explore_alpha()", "1 candidate(s)", "17 candidate(s)"],
-    ["explore_scaling()", "noise multiplier=1:", "noise multiplier=1000:"],
-    ["explore_splits()", "participant effect SD=0 ms", "participant effect SD=80 ms"],
+  // [example, text or alt value at the left end of its slider, at the right end]
+  for (const [name, first, last] of [
+    ["scaler", "20", "500"],
+    ["pca", "2", "50"],
+    ["selection", "1", "100"],
+    ["scaling", "10", "360"],
   ] as const) {
-    const cell = await scrollToVisible(page, call);
+    const cell = await scrollToVisible(page, `your_${name} = freeze(`);
+    const track = await cell.locator(".slider-container").first().boundingBox();
+    expect(track!.width, name).toBeGreaterThan(100);
     const handle = cell.locator(".noUi-handle").first();
     for (const [key, expected] of [["Home", first], ["End", last]] as const) {
+      const before = await cell.locator(".jp-OutputArea img").first().getAttribute("src");
       await handle.focus();
       await handle.press(key);
-      await expect(cell).toContainText(expected, { timeout: 30_000 });
-      await expect(cell.locator("img")).toHaveCount(1);
+      await expect(cell.locator(".widget-readout").first()).toHaveText(expected);
+      await expect.poll(() => cell.locator(".jp-OutputArea img").first().getAttribute("src"), { timeout: 30_000 }).not.toBe(before);
+      await expect(cell.locator(".jp-OutputArea img"), name).toHaveCount(1);
     }
   }
-
-  const splits = await scrollToVisible(page, "explore_splits()");
-  await expect(splits).toContainText("This split answers a different question.");
-  await splits.locator("select").nth(1).selectOption({ label: "Whole participants held out" });
-  await expect(splits).toContainText("This split matches the question.", { timeout: 30_000 });
 });
 
 test("stays usable at a 390px viewport, with readable control labels", async ({ page }) => {
@@ -161,7 +160,7 @@ test("stays usable at a 390px viewport, with readable control labels", async ({ 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(2);
   await runAllCells(page);
-  for (const call of ["explore_tree()", "explore_splits()"]) {
+  for (const call of ["your_scaler = freeze(", "your_scaling = freeze("]) {
     const cell = await scrollToVisible(page, call);
     const labels = cell.locator(".widget-controls-row .widget-label");
     expect(await labels.count()).toBeGreaterThan(0);
@@ -175,11 +174,12 @@ test("every repair verifies in place, questions grade, and the download keeps th
   await open(page);
   await runAllCells(page);
 
-  expect(repairs).toHaveLength(11);
+  expect(repairs).toHaveLength(9);
   for (const { name, source } of repairs) {
     const cell = await replaceAndRun(page, name, source);
     await expect(cell, name).toContainText("Repair verified", { timeout: 60_000 });
     await expect(cell.locator(".jp-mod-error"), name).toHaveCount(0);
+    await expect(cell.locator(".jp-OutputArea img"), name).toHaveCount(1);
   }
 
   const answer = async (prompt: string, option: string) => {
@@ -188,20 +188,13 @@ test("every repair verifies in place, questions grade, and the download keeps th
     await q.locator("button", { hasText: "Check answer" }).click();
     return q;
   };
-  const prompt = "Which rows should be held out?";
-  let q = await answer(`FAMILIAR conditions? ${prompt}`, "Random participant-condition cells");
+  let q = await answer("Which rows may PCA use", "All rows, because PCA does not use age.");
   await expect(q).toContainText("Not quite");
-  q = await answer(`FAMILIAR conditions? ${prompt}`, "All rows of some participants");
-  await expect(q).toContainText("Correct: no test participant");
-  const multi = await scrollToVisible(page, "Which statements about the scale experiment are true?", ".jp-OutputArea-output");
-  for (const statement of ["KNN became worse", "The linear regression predictions stayed", "The decision tree was almost unaffected"]) {
-    await multi.locator(".widget-checkbox label", { hasText: statement }).click();
-  }
-  await multi.locator("button", { hasText: "Check answers" }).click();
-  await expect(multi).toContainText("Correct: distances depend on units");
+  q = await answer("Which rows may PCA use", "Only the training rows.");
+  await expect(q).toContainText("Correct: split first");
 
-  const mine = "My answer: I will write down the prediction question before I split.";
-  const reflection = await scrollToVisible(page, "add to your own workflow", ".jp-MarkdownCell");
+  const mine = "My answer: I will list which rows informed each step.";
+  const reflection = await scrollToVisible(page, "Which data informed each decision?", ".jp-MarkdownCell");
   await reflection.dblclick();
   await reflection.locator(".cm-content").first().click();
   await page.keyboard.press(`${MOD}+End`);
@@ -218,7 +211,7 @@ test("every repair verifies in place, questions grade, and the download keeps th
   await page.click("text=Reset from course template");
   await page.locator(".jp-Dialog-button", { hasText: "Reset" }).first().click();
   await page.waitForTimeout(2_000);
-  const restored = await scrollToVisible(page, "your_scaler = keep_copy(");
+  const restored = await scrollToVisible(page, "your_scaler = freeze(");
   await expect(restored).toContainText("YOUR CODE HERE — repair the marked line(s)");
   await page.click("text=Back to course contents");
   await page.waitForURL(/contents\.html/);

@@ -63,7 +63,7 @@ class TransitionPage(unittest.TestCase):
 
     def test_no_wp_or_script_references_in_student_text(self):
         low = self.text.lower()
-        for needle in ("wp57", "wp74", "wp38", "scripts/", "generate_exercise_12"):
+        for needle in ("wp57", "wp74", "wp75", "wp38", "scripts/", "generate_exercise_12"):
             self.assertNotIn(needle, low)
 
 
