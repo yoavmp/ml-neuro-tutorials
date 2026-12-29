@@ -1,20 +1,10 @@
-"""Executes the completed Exercise 12 reference notebook and checks its
-numbers against directly-verified results -- verified directly against
-book/lite/files/data/abide_age_brain.csv (Cases 1 and 3) and the fixed-seed
-synthetic generators defined by the generator itself (Cases 2, 4, 5, 6);
-see scripts/generate_exercise_12_notebook.py's module docstring and
-WPs/reports/WP57_REPORT.md for the full verification transcript. Modeled on
-tests/test_exercise_09_reference_execution.py.
+"""Executes Exercise 12 (student and repaired) and checks every effect.
 
-Runs every cell's source in one shared namespace, in order -- the same
-semantics a notebook kernel uses. Avoids `jupyter execute`/nbclient for the
-same reason WP41/WP44-WP47/WP51/WP52 documented: this notebook's native
-widgets use an ipywidgets ``Output()`` widget as a context manager, which
-hangs nbclient's real ZMQ kernel with no frontend attached to acknowledge
-the widget comm handshake.
-
-Network: none (reads the committed same-origin CSV via the notebook's own
-loader, exactly as JupyterLite would).
+Each notebook runs in one shared namespace, cell by cell, like a kernel.
+(nbclient hangs on ipywidgets.Output with no frontend; see WP41/WP44.)
+Activities are exercised at every single-control setting and at the extremes
+of all controls. Effects are checked on seeds that were used neither to design
+the simulations (9000s) nor to build the precomputed curves (1000s).
 
 Run:
     .venv/bin/python -m unittest discover -s tests -p 'test_exercise_12_reference_execution.py'
@@ -24,360 +14,318 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import contextlib
 import inspect
+import io
+import itertools
 import os
+import sys
 import unittest
 from pathlib import Path
 
 import nbformat
+import numpy as np
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REFERENCE_PATH = REPO_ROOT / "scripts" / "reference_notebooks" / "exercise_12_reference.ipynb"
 STUDENT_PATH = REPO_ROOT / "book" / "lite" / "files" / "exercise_12.ipynb"
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-_TOP_LEVEL_AWAIT = ast.PyCF_ALLOW_TOP_LEVEL_AWAIT
-
-
-async def _run_cell(source: str, ns: dict, name: str) -> None:
-    code = compile(source, name, "exec", flags=_TOP_LEVEL_AWAIT)
-    result = eval(code, ns)
-    if inspect.iscoroutine(result):
-        await result
+NAMES = ["scaler", "pca_rows", "selection", "target_column", "target_pca", "tree", "alpha", "winning_cv", "participants", "conditions", "scaling"]
 
 
-async def _execute_notebook(nb) -> tuple[dict, list[tuple[int, str, str]]]:
-    ns: dict = {}
-    errors: list[tuple[int, str, str]] = []
-    for i, cell in enumerate(nb.cells):
-        if cell["cell_type"] != "code":
-            continue
-        source = cell["source"]
+def run(source: str, ns: dict, name: str = "cell") -> str:
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        result = eval(compile(source, name, "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT), ns)
+        if inspect.iscoroutine(result):
+            asyncio.run(result)
+    return out.getvalue()
+
+
+class Executed:
+    def __init__(self, path: Path):
+        import matplotlib
+
+        matplotlib.use("Agg")
+        import matplotlib.pyplot as plt
+
+        plt.show = lambda *a, **k: None  # headless: figures are drawn, never displayed
+        self.ns: dict = {}
+        self.output: dict[str, str] = {}
+        self.source = {c["id"]: c["source"] for c in nbformat.read(path, as_version=4).cells if c["cell_type"] == "code"}
+        self.editable = {}
+        old = os.getcwd()
+        os.chdir(REPO_ROOT / "tests")  # prove no data file is needed
         try:
-            await _run_cell(source, ns, f"cell_{i}")
-        except Exception as exc:  # noqa: BLE001 -- collected, not swallowed
-            errors.append((i, cell.get("id"), f"{type(exc).__name__}: {exc}"))
-    return ns, errors
+            for cell_id, source in self.source.items():
+                self.output[cell_id] = run(source, self.ns, cell_id)
+                for n in NAMES:
+                    if f"\nyour_{n} = keep_copy(" in source:
+                        self.editable[n] = source
+        finally:
+            os.chdir(old)
+
+    def check(self, name: str, result: dict | None = None) -> bool:
+        result = self.ns[f"your_{name}"] if result is None else result
+        if name in ("participants", "conditions"):
+            return self.ns["_check_split"](result, name[:-1])[0]
+        return self.ns[f"_check_{name}"](result)[0]
 
 
-def _execute(path: Path) -> tuple[dict, list[tuple[int, str, str]]]:
-    import matplotlib
-
-    matplotlib.use("Agg")  # headless: no display, no GUI event loop
-    old_cwd = os.getcwd()
-    os.chdir(REPO_ROOT / "book" / "lite" / "files")
-    try:
-        nb = nbformat.read(path, as_version=4)
-        return asyncio.run(_execute_notebook(nb))
-    finally:
-        os.chdir(old_cwd)
+STUDENT = REFERENCE = None
 
 
-class ReferenceExecution(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.ns, cls.errors = _execute(REFERENCE_PATH)
+def setUpModule():
+    global STUDENT, REFERENCE
+    STUDENT, REFERENCE = Executed(STUDENT_PATH), Executed(REFERENCE_PATH)
 
-    def test_no_errors(self):
-        self.assertEqual(self.errors, [])
 
-    # -- Case 1 --------------------------------------------------------
+def _same(a, b) -> bool:
+    if isinstance(a, (list, tuple, np.ndarray, float, int, np.number)):
+        return np.array_equal(np.asarray(a), np.asarray(b))
+    if hasattr(a, "get_params"):
+        fitted = [k for k, v in vars(a).items() if k.endswith("_") and isinstance(v, (np.ndarray, float))]
+        return type(a) is type(b) and all(np.array_equal(getattr(a, k), getattr(b, k)) for k in fitted)
+    return type(a) is type(b)
 
-    def test_three_way_split_shapes(self):
-        self.assertEqual(len(self.ns["df"]), 1004)
-        self.assertEqual(len(self.ns["FEATURES"]), 360)
-        self.assertEqual(self.ns["X_train"].shape, (602, 360))
-        self.assertEqual(self.ns["X_val"].shape, (201, 360))
-        self.assertEqual(self.ns["X_test"].shape, (201, 360))
 
-    def test_scaler_leaky_is_fit_on_train_and_val_never_test(self):
-        # WP57R: the contaminated scaler now excludes X_test entirely
-        # (803 rows = X_train + X_val), unlike the WP57 original (1,004
-        # rows, including X_test) -- preserving X_test as genuinely
-        # untouched for Case 3.
-        self.assertEqual(len(self.ns["X_train_and_val"]), 803)
-        self.assertAlmostEqual(self.ns["scaler_leaky"].mean_[0], 2.371498, delta=0.001)
-        self.assertAlmostEqual(self.ns["scaler_honest"].mean_[0], 2.371573, delta=0.001)
+class Repairs(unittest.TestCase):
+    def test_all_demonstrations_found(self):
+        self.assertEqual(list(STUDENT.editable), NAMES)
 
-    def test_leaky_and_honest_scaler_means_differ_but_only_slightly(self):
-        diff = abs(self.ns["scaler_leaky"].mean_[0] - self.ns["scaler_honest"].mean_[0])
-        self.assertGreater(diff, 0.0)
-        self.assertLess(diff, 0.05)
+    def test_unchanged_starters_agree_with_the_baseline_and_do_not_pass(self):
+        for n in NAMES:
+            with self.subTest(n):
+                self.assertFalse(STUDENT.check(n))
+                baseline, yours = STUDENT.ns[f"baseline_{n}"], STUDENT.ns[f"your_{n}"]
+                for key in baseline:
+                    self.assertTrue(_same(baseline[key], yours[key]), key)
 
-    def test_case1_check_cell_passes_for_honest_and_fails_for_leaky(self):
-        # WP57R: directly demonstrates the fixed check cell's own
-        # discriminating power -- a scaler fit on X_train passes a tight
-        # tolerance; the supplied leaky scaler (fit on X_train_and_val)
-        # fails it. The original check (TOLERANCE=0.01 against one
-        # hardcoded feature mean) would have let the leaky scaler pass.
-        import io
-        from contextlib import redirect_stdout
+    def test_reference_repairs_pass(self):
+        for n in NAMES:
+            with self.subTest(n):
+                self.assertTrue(REFERENCE.check(n))
 
-        nb = nbformat.read(REFERENCE_PATH, as_version=4)
-        check_cell = next(c for c in nb.cells if c.get("id") == "wp57-110-case1-check")
+    def test_repairs_work_in_the_student_kernel_in_any_order_without_touching_the_baseline(self):
+        ns = dict(STUDENT.ns)
+        for n in reversed(NAMES):
+            with self.subTest(n):
+                baseline = ns[f"baseline_{n}"]
+                before = ns["keep_copy"](**baseline)
+                for _ in range(2):  # repeated execution
+                    run(REFERENCE.editable[n], ns)
+                    self.assertTrue(STUDENT.check(n, ns[f"your_{n}"]))
+                self.assertIs(ns[f"baseline_{n}"], baseline)
+                self.assertTrue(all(_same(before[k], baseline[k]) for k in before))
+                run(STUDENT.editable[n], ns)  # undoing the repair is noticed too
+                self.assertFalse(STUDENT.check(n, ns[f"your_{n}"]))
 
-        ns_honest = dict(self.ns)
-        ns_honest["scaler_honest"] = self.ns["scaler_honest"]
-        out_honest = io.StringIO()
-        with redirect_stdout(out_honest):
-            exec(compile(check_cell["source"], "wp57-110-case1-check", "exec"), ns_honest)
-        self.assertIn("Looks good", out_honest.getvalue())
-
-        ns_leaky = dict(self.ns)
-        ns_leaky["scaler_honest"] = self.ns["scaler_leaky"]  # submit the WRONG (leaky) scaler
-        out_leaky = io.StringIO()
-        with redirect_stdout(out_leaky):
-            exec(compile(check_cell["source"], "wp57-110-case1-check", "exec"), ns_leaky)
-        self.assertIn("Not quite", out_leaky.getvalue())
-        self.assertNotIn("Looks good", out_leaky.getvalue())
-
-    def test_case1_knn_comparison_matches_directly_verified_numbers(self):
-        results = self.ns["case1_knn_results"]
-        expected = {
-            "full": {"leaky_val_mse": 32.7146, "honest_val_mse": 32.3903},
-            100: {"leaky_val_mse": 60.0136, "honest_val_mse": 60.9107},
-            60: {"leaky_val_mse": 10.3340, "honest_val_mse": 10.6304},
+    def test_plausible_but_wrong_repairs_do_not_pass(self):
+        wrong = {
+            "scaler": [("StandardScaler().fit(X_train_val_memory)", "StandardScaler().fit(X_val_memory)")],
+            "pca_rows": [(".fit(X_train_val_regions)", ".fit(X_val_regions)")],
+            "selection": [("voxel_selector.fit_transform(voxels, task_labels)", "voxels")],
+            "target_column": [('"alpha_power_uV2",\n    "reaction_time_ms",', "")],
+            "target_pca": [('"occipital",\n    "attention_score",', "")],
+            "tree": [("int(np.argmin(train_mse_by_depth))", "4")],
+            "alpha": [("mean_squared_error(y_test_ridge, candidate.predict(X_test_ridge))", "mean_squared_error(y_train_ridge, candidate.predict(X_train_ridge))")],
+            "winning_cv": [("inner_cv_mse[winner]", "np.mean(inner_cv_mse)")],
+            "participants": [("np.isin(np.arange(len(trials)), held_out_rows)", 'trials["condition"].isin(["A", "B"]).to_numpy()')],
+            "conditions": [("np.isin(np.arange(len(trials)), held_out_rows)", 'trials["participant"].isin(["P01", "P02"]).to_numpy()')],
+            "scaling": [("KNeighborsRegressor(n_neighbors=10)  #", "make_pipeline(StandardScaler(), KNeighborsRegressor(n_neighbors=3))  #")],
         }
-        for size_label, exp in expected.items():
-            self.assertAlmostEqual(results[size_label]["leaky_val_mse"], exp["leaky_val_mse"], delta=0.01)
-            self.assertAlmostEqual(results[size_label]["honest_val_mse"], exp["honest_val_mse"], delta=0.01)
-        # Direction is not guaranteed and is reported honestly either way.
-        self.assertGreater(results["full"]["leaky_val_mse"], results["full"]["honest_val_mse"])
-        self.assertLess(results[100]["leaky_val_mse"], results[100]["honest_val_mse"])
-        self.assertLess(results[60]["leaky_val_mse"], results[60]["honest_val_mse"])
-
-    def test_case1_knn_comparison_never_reads_x_test(self):
-        self.assertEqual(len(self.ns["_case1_pool_X"]), len(self.ns["X_train"]) + len(self.ns["X_val"]))
-
-    # -- Case 2 --------------------------------------------------------
-
-    def test_case2_contaminated_r2_matches_directly_verified_value(self):
-        self.assertAlmostEqual(self.ns["contaminated_r2"], 0.8973, delta=0.001)
-
-    def test_case2_honest_r2_matches_directly_verified_value(self):
-        self.assertAlmostEqual(self.ns["honest_pca_r2"], 0.1209, delta=0.01)
-
-    def test_case2_contaminated_path_cannot_run_without_the_held_out_y(self):
-        # The contaminated path's own fitted scaler/PCA expect 3 columns
-        # (x1, x2, y) -- confirms the structural requirement is real, not
-        # just a label.
-        self.assertEqual(self.ns["contaminated_scaler"].mean_.shape, (3,))
-        self.assertEqual(self.ns["honest_scaler"].mean_.shape, (2,))
-
-    def test_case2_honest_r2_is_far_below_contaminated(self):
-        self.assertLess(self.ns["honest_pca_r2"], self.ns["contaminated_r2"] - 0.3)
-
-    # -- Case 3 --------------------------------------------------------
-
-    def test_case3_tree_val_results_match_directly_verified_numbers(self):
-        by_depth = {r["depth"]: r["val_mse"] for r in self.ns["tree_val_results"]}
-        expected = {1: 72.596, 2: 54.358, 3: 46.895, 5: 45.123, 10: 46.283, None: 46.524}
-        for d, exp in expected.items():
-            self.assertAlmostEqual(by_depth[d], exp, delta=0.1)
-
-    def test_case3_selection_disagrees_between_train_and_val(self):
-        self.assertEqual(self.ns["depth_by_train_mse"], None)
-        self.assertEqual(self.ns["depth_by_val_mse"], 5)
-        self.assertNotEqual(self.ns["depth_by_train_mse"], self.ns["depth_by_val_mse"])
-
-    def test_case3_val_selected_depth_beats_train_selected_depth_on_test(self):
-        test_mse_train_choice = self.ns["test_mse_by_train_choice"]
-        test_mse_val_choice = self.ns["test_mse_by_val_choice"]
-        self.assertAlmostEqual(test_mse_train_choice, 74.740, delta=0.5)
-        self.assertAlmostEqual(test_mse_val_choice, 66.143, delta=0.5)
-        self.assertLess(test_mse_val_choice, test_mse_train_choice)
-
-    def test_case3_test_set_never_used_before_the_consequence_cell(self):
-        # X_test/y_test must exist (Case 1 defines them) but neither
-        # tree_val_results nor depth_by_val_mse computation should have
-        # touched them -- only the later consequence cell does.
-        self.assertIn("X_test", self.ns)
-        self.assertIn("y_test", self.ns)
-
-    # -- Case 4 --------------------------------------------------------
-
-    def test_case4_confusion_matrix_and_metrics(self):
-        import numpy as np
-
-        cm = self.ns["case4_cm"]
-        self.assertTrue(np.array_equal(cm, np.array([[95, 0], [5, 0]])))
-        self.assertAlmostEqual(self.ns["case4_accuracy"], 0.95, delta=0.001)
-        self.assertAlmostEqual(self.ns["balanced_acc"], 0.5, delta=0.001)
-        self.assertAlmostEqual(self.ns["sensitivity"], 0.0, delta=0.001)
-        self.assertAlmostEqual(self.ns["specificity"], 1.0, delta=0.001)
-        self.assertIsNone(self.ns["precision"])
-
-    def test_case4_validation_set_has_five_positives_of_one_hundred(self):
-        self.assertEqual(len(self.ns["case4_val_idx"]), 100)
-        self.assertEqual(int(self.ns["case4_y"][self.ns["case4_val_idx"]].sum()), 5)
-
-    # -- Case 5 --------------------------------------------------------
-
-    def test_case5_row_split_shows_inflated_overlap_and_score(self):
-        self.assertEqual(self.ns["row_overlap"], 38)
-        self.assertAlmostEqual(self.ns["row_val_r2"], 0.8973, delta=0.01)
-
-    def test_case5_group_split_has_zero_overlap_and_lower_honest_score(self):
-        self.assertEqual(self.ns["group_overlap"], 0)
-        self.assertAlmostEqual(self.ns["group_val_r2"], 0.6219, delta=0.01)
-
-    def test_case5_group_split_scores_lower_than_row_split(self):
-        self.assertLess(self.ns["group_val_r2"], self.ns["row_val_r2"])
-
-    # -- Case 6 --------------------------------------------------------
-
-    def test_case6_test_mse_by_alpha_matches_directly_verified_numbers(self):
-        expected = {0.01: 7.584, 0.1: 7.583, 1: 7.573, 10: 7.558, 100: 9.679}
-        # Re-derive the per-alpha MSE the same way the notebook's own loop
-        # does, to confirm the printed/best values are not just hardcoded.
-        from sklearn.linear_model import Ridge
-        from sklearn.metrics import mean_squared_error
-
-        for alpha, exp in expected.items():
-            model = Ridge(alpha=alpha).fit(
-                self.ns["case6_X"][self.ns["case6_train_idx"]], self.ns["case6_y"][self.ns["case6_train_idx"]]
-            )
-            mse = mean_squared_error(
-                self.ns["case6_y"][self.ns["case6_test_idx"]], model.predict(self.ns["case6_X"][self.ns["case6_test_idx"]])
-            )
-            self.assertAlmostEqual(mse, exp, delta=0.01)
-
-    def test_case6_best_alpha_chosen_by_peeking(self):
-        self.assertEqual(self.ns["best_alpha"], 10)
-        self.assertAlmostEqual(self.ns["best_test_mse"], 7.558, delta=0.01)
-
-    # -- questions -------------------------------------------------------
-
-    def test_seven_questions_defined(self):
-        self.assertEqual(len(self.ns["_QUESTIONS"]), 7)
-
-    def test_shuffle_is_reproducible_and_varies_positions_across_questions(self):
-        import random
-
-        questions = self.ns["_QUESTIONS"]
-        positions = []
-        for qid, q in questions.items():
-            seed = q["shuffle_seed"]
-            if q["type"] == "multi":
-                n = len(q["statements"])
-                order = list(range(n))
-                random.Random(seed).shuffle(order)
-                positions.append(sorted(order.index(i) for i in q["correct_indices"]))
-                order2 = list(range(n))
-                random.Random(seed).shuffle(order2)
-                self.assertEqual(order, order2, qid)
-            else:
-                n = len(q["options"])
-                order = list(range(n))
-                random.Random(seed).shuffle(order)
-                positions.append(order.index(q["correct_index"]))
-                order2 = list(range(n))
-                random.Random(seed).shuffle(order2)
-                self.assertEqual(order, order2, qid)
-
-        single_positions = [p for p in positions if isinstance(p, int)]
-        self.assertGreater(len(set(single_positions)), 1)
-        self.assertTrue(any(p != 0 for p in single_positions))
-
-    def test_show_question_displays_the_shuffled_widget_with_correct_feedback(self):
-        import io
-        import random
-        from contextlib import redirect_stdout
-
-        make_single = self.ns["make_single_choice_question"]
-        make_multi = self.ns["make_multi_choice_question"]
-        q = self.ns["_QUESTIONS"]["q-scaler-leakage"]
-
-        order = list(range(len(q["options"])))
-        random.Random(q["shuffle_seed"]).shuffle(order)
-        shuffled_options = [q["options"][i] for i in order]
-        shuffled_correct = order.index(q["correct_index"])
-        widget = make_single(q["prompt"], shuffled_options, shuffled_correct, q["feedback_correct"])
-        radio = widget.children[2]
-        radio.index = shuffled_correct
-        button = widget.children[3]
-        captured = io.StringIO()
-        with redirect_stdout(captured):
-            button.click()
-        self.assertIn("Correct", captured.getvalue())
-
-        mq = self.ns["_QUESTIONS"]["q-classifier-metrics"]
-        morder = list(range(len(mq["statements"])))
-        random.Random(mq["shuffle_seed"]).shuffle(morder)
-        shuffled_statements = [mq["statements"][i] for i in morder]
-        shuffled_correct_set = {morder.index(i) for i in mq["correct_indices"]}
-        mwidget = make_multi(mq["prompt"], shuffled_statements, shuffled_correct_set, mq["feedback_correct"])
-        checkboxes = [c for c in mwidget.children if type(c).__name__ == "Checkbox"]
-        for i in shuffled_correct_set:
-            checkboxes[i].value = True
-        mbutton = next(c for c in mwidget.children if type(c).__name__ == "Button")
-        mcaptured = io.StringIO()
-        with redirect_stdout(mcaptured):
-            mbutton.click()
-        self.assertIn("Correct", mcaptured.getvalue())
-
-    # -- widgets self-contained and independent of blanks ------------------
-
-    def test_widget1_recomputes_both_paths_independently(self):
-        self.assertIn("_w_r2_contaminated", self.ns)
-        self.assertIn("_w_r2_honest", self.ns)
-        self.assertAlmostEqual(self.ns["_w_r2_contaminated"], 0.8973, delta=0.001)
-        self.assertAlmostEqual(self.ns["_w_r2_honest"], 0.1209, delta=0.01)
-
-    def test_widget2_precomputed_fits_cover_the_full_depth_grid(self):
-        self.assertEqual(set(self.ns["_w3_fits"].keys()), {1, 2, 3, 5, 10, None})
+        self.assertEqual(set(wrong), set(NAMES))
+        for n, edits in wrong.items():
+            source = STUDENT.editable[n]
+            for old, new in edits:
+                self.assertIn(old, source)
+                source = source.replace(old, new)
+            ns = dict(STUDENT.ns)
+            with self.subTest(n):
+                run(source, ns)
+                self.assertFalse(STUDENT.check(n, ns[f"your_{n}"]))
 
 
-class StudentTemplateNoCascade(unittest.TestCase):
-    """The untouched template must execute cleanly end to end: every
-    blank's own check cell degrades to its own guidance, with zero
-    exceptions, and cases stay independent of each other."""
+class DisplayedStudy(unittest.TestCase):
+    """The single study on screen (seed 12), independent of the audit."""
 
-    @classmethod
-    def setUpClass(cls):
-        cls.ns, cls.errors = _execute(STUDENT_PATH)
+    def test_trials_table(self):
+        t = REFERENCE.ns["trials"]
+        self.assertEqual(len(t), 320)
+        self.assertEqual(list(t["participant"][:10]), ["P01"] * 8 + ["P02"] * 2)
+        self.assertEqual(list(t["condition"][:10]), list("ABCDEFGH") + ["A", "B"])
+        self.assertFalse(t.duplicated(["participant", "condition"]).any())
+        self.assertNotIn("participant", REFERENCE.ns["feature_columns_trials"])
+        self.assertNotIn("condition", REFERENCE.ns["feature_columns_trials"])
+        self.assertTrue(t["reaction_time_ms"].between(250, 750).all())
 
-    def test_no_errors(self):
-        self.assertEqual(self.errors, [])
+    def test_split_masks(self):
+        ns = REFERENCE.ns
+        for seed in range(30):
+            for split, factor, other in (("participants", "participant", "condition"), ("conditions", "condition", "participant"), ("random", None, None)):
+                mask = ns["make_test_mask"](ns["trials"], split, seed)
+                self.assertEqual(mask.sum(), 80)
+                training = ns["trials"][~mask]
+                if factor:
+                    self.assertEqual(ns["overlap_counts"](ns["trials"], mask)[factor], 0)
+                    self.assertEqual(training[other].nunique(), ns["trials"][other].nunique())
+                else:
+                    self.assertEqual((training["participant"].nunique(), training["condition"].nunique()), (40, 8))
 
-    def test_every_required_blank_check_cell_shows_not_complete_yet(self):
-        import io
-        from contextlib import redirect_stdout
+    def test_strength_controls_keep_the_draws(self):
+        make = REFERENCE.ns["make_trials"]
+        a, b = make(12, 0, 0), make(12, 80, 60)
+        columns = [c for c in a.columns if c != "reaction_time_ms"]
+        self.assertTrue(a[columns].equals(b[columns]))
 
-        nb = nbformat.read(STUDENT_PATH, as_version=4)
-        for check_id in (
-            "wp57-110-case1-check",
-            "wp57-209-case2-check",
-            "wp57-309-case3-check",
-            "wp57-507-case5-check",
-        ):
-            cell = next(c for c in nb.cells if c.get("id") == check_id)
-            out = io.StringIO()
-            with redirect_stdout(out):
-                exec(compile(cell["source"], check_id, "exec"), dict(self.ns))
-            self.assertIn("Not complete yet", out.getvalue(), check_id)
+    def test_repairs_change_the_displayed_results(self):
+        b = {n: REFERENCE.ns[f"baseline_{n}"] for n in NAMES}
+        y = {n: REFERENCE.ns[f"your_{n}"] for n in NAMES}
+        self.assertLess(b["scaler"]["val_mse"], 0.8 * y["scaler"]["val_mse"])
+        self.assertGreater(b["selection"]["fold_accuracy"].mean(), 0.75)
+        self.assertLess(abs(y["selection"]["fold_accuracy"].mean() - 0.5), 0.15)
+        self.assertGreater(b["tree"]["selected_depth"], y["tree"]["selected_depth"])
+        self.assertNotEqual(b["alpha"]["selected_alpha"], y["alpha"]["selected_alpha"])
+        for n in ("participants", "conditions"):
+            self.assertGreater(y[n]["test_rmse_ms"], b[n]["test_rmse_ms"] + 5)
 
-    def test_supplied_widgets_and_demos_run_independently_of_every_blank(self):
-        # Both native widgets and Case 1/4/6's supplied demos work even
-        # though every required blank above/around them was left untouched.
-        self.assertAlmostEqual(self.ns["_w_r2_contaminated"], 0.8973, delta=0.001)
-        self.assertEqual(set(self.ns["_w3_fits"].keys()), {1, 2, 3, 5, 10, None})
-        self.assertAlmostEqual(self.ns["case4_accuracy"], 0.95, delta=0.001)
-        self.assertEqual(self.ns["best_alpha"], 10)
-        self.assertIn("full", self.ns["case1_knn_results"])
+    def test_visible_cross_validation_matches_the_simulation(self):
+        winner = REFERENCE.ns["winning_cv_experiment"](12, (30,))[30]
+        self.assertAlmostEqual(winner["winning_cv"], min(REFERENCE.ns["baseline_winning_cv"]["inner_cv_mse"]), places=6)
+        self.assertAlmostEqual(winner["test"], REFERENCE.ns["your_winning_cv"]["reported_mse"], places=6)
+        self.assertAlmostEqual(winner["nested_cv"], float(np.mean(REFERENCE.ns["outer_mse"])), places=6)
 
-    def test_consequence_cells_report_missing_without_raising(self):
-        self.assertIsNone(self.ns.get("scaler_honest"))
-        self.assertIsNone(self.ns.get("honest_pca_r2"))
-        self.assertEqual(self.ns.get("tree_val_results"), [])
-        self.assertIsNone(self.ns.get("depth_by_val_mse"))
-        self.assertIsNone(self.ns.get("group_overlap"))
-        self.assertIsNone(self.ns.get("group_val_r2"))
 
-    def test_case3_and_case5_independent_cases_still_run_despite_case1_case2_blanks(self):
-        # Cases 3-6 do not depend on Case 1's or Case 2's blanks at all.
-        self.assertEqual(self.ns["depth_by_train_mse"], None)
-        self.assertAlmostEqual(self.ns["row_val_r2"], 0.8973, delta=0.01)
-        self.assertAlmostEqual(self.ns["case4_accuracy"], 0.95, delta=0.001)
+class Activities(unittest.TestCase):
+    def test_every_activity_at_every_setting_and_at_the_extremes(self):
+        import matplotlib.pyplot as plt
+
+        ns = STUDENT.ns
+        captured = []
+        original = ns["_activity"]
+        ns["_activity"] = lambda render, **controls: captured.append((render, controls))
+        try:
+            calls = [s for s in STUDENT.source.values() if s.startswith("explore_")]
+            for call in calls:
+                run(call, ns)
+        finally:
+            ns["_activity"] = original
+        self.assertEqual(len(captured), 10)
+
+        def values(control):
+            return [o[1] if isinstance(o, tuple) else o for o in control.options]
+
+        for call, (render, controls) in zip(calls, captured):
+            default = {k: c.value for k, c in controls.items()}
+            settings = [default] + [default | {k: v} for k, c in controls.items() for v in values(c)]
+            ends = [(values(c)[0], values(c)[-1]) for c in controls.values()]
+            settings += [dict(zip(controls, combo)) for combo in itertools.product(*ends)]
+            settings = [dict(s) for s in dict.fromkeys(tuple(s.items()) for s in settings)]
+            texts = set()
+            for setting in settings:
+                with self.subTest(call=call, **setting):
+                    text = io.StringIO()
+                    with contextlib.redirect_stdout(text):
+                        render(**setting)
+                    self.assertTrue(text.getvalue().strip())
+                    self.assertEqual(plt.get_fignums(), [])  # nothing accumulates
+                    texts.add(text.getvalue())
+            self.assertGreater(len(texts), 1, call)
+
+    def test_split_activity_matches_a_direct_refit(self):
+        text = REFERENCE.output["wp74-145-activity"]
+        direct = REFERENCE.ns["split_experiment"](12, 40, 20)
+        for value in direct.values():
+            self.assertIn(f"{value:.1f}", text)
+
+
+class Questions(unittest.TestCase):
+    def test_correct_and_incorrect_feedback(self):
+        ns = STUDENT.ns
+        shown = []
+        originals = ns["make_single_choice_question"], ns["make_multi_choice_question"]
+        ns["make_single_choice_question"] = lambda *a: shown.append(originals[0](*a)) or shown[-1]
+        ns["make_multi_choice_question"] = lambda *a: shown.append(originals[1](*a)) or shown[-1]
+        positions = set()
+        try:
+            for qid, q in ns["_QUESTIONS"].items():
+                run(f'show_question("{qid}")', ns)
+                children = shown[-1].children
+                button = next(c for c in children if type(c).__name__ == "Button")
+
+                def press():
+                    out = io.StringIO()
+                    with contextlib.redirect_stdout(out):
+                        button.click()
+                    return out.getvalue()
+
+                with self.subTest(qid):
+                    if q["type"] == "single":
+                        radio = next(c for c in children if type(c).__name__ == "RadioButtons")
+                        right = radio.options.index(q["options"][q["correct_index"]])
+                        positions.add(right)
+                        radio.index = right
+                        self.assertIn("Correct", press())
+                        radio.index = (right + 1) % len(radio.options)
+                    else:
+                        boxes = {c.description: c for c in children if type(c).__name__ == "Checkbox"}
+                        for i in q["correct_indices"]:
+                            boxes[q["statements"][i]].value = True
+                        self.assertIn("Correct", press())
+                        boxes[q["statements"][0]].value = False
+                    self.assertIn("Not quite", press())
+        finally:
+            ns["make_single_choice_question"], ns["make_multi_choice_question"] = originals
+        self.assertEqual(positions, {0, 1, 2})  # the answer is not always in one place
+
+
+class Effects(unittest.TestCase):
+    """Direction and size of the effects on independent seeds. The full audit
+    (more repetitions, all criteria) is generate_exercise_12_cache.py --audit."""
+
+    SEEDS = range(7000, 7020)
+
+    def mean(self, demo, args, metric, seeds=None):
+        from generate_exercise_12_cache import measure
+
+        return np.array([measure(demo, args, s)[metric] for s in (seeds or self.SEEDS)])
+
+    def test_preprocessing_leaks(self):
+        self.assertLess(self.mean("scaler", (4,), "leaky").mean(), 0.8 * self.mean("scaler", (4,), "honest").mean())
+        gain = self.mean("pca_rows", (10, 40), "honest_val_reconstruction_mse") - self.mean("pca_rows", (10, 40), "leaky_val_reconstruction_mse")
+        fresh = self.mean("pca_rows", (10, 40), "honest_fresh_reconstruction_mse") - self.mean("pca_rows", (10, 40), "leaky_fresh_reconstruction_mse")
+        self.assertTrue((gain > 0).all())
+        self.assertGreater(gain.mean(), 2 * fresh.mean())
+
+    def test_selection_on_noise(self):
+        from exercise_12_simulations import selection_experiment
+
+        runs = [selection_experiment(s) for s in self.SEEDS]
+        self.assertGreater(np.mean([r["leaky"] for r in runs]), 0.75)
+        self.assertLess(abs(np.mean([r["honest"] for r in runs]) - 0.5), 0.06)  # about 4 SE with 20 studies
+        same = selection_experiment(7000, n_features=10, n_selected=20)
+        self.assertEqual(same["leaky"], same["honest"])
+
+    def test_target_leaks_and_tree_depth(self):
+        self.assertGreater(self.mean("target_column", (1,), "leaky_test_r2").min(), 0.999)
+        self.assertLess(self.mean("target_column", (1,), "honest_test_r2").mean(), 0.6)
+        self.assertGreater((self.mean("target_pca", (1,), "leaky_test_r2") - self.mean("target_pca", (1,), "honest_test_r2")).mean(), 0.15)
+        self.assertGreater(self.mean("tree", (1,), "leaky_fresh_mse").mean(), 1.2 * self.mean("tree", (1,), "honest_fresh_mse").mean())
+
+    def test_feature_scale(self):
+        from exercise_12_simulations import scale_experiment
+
+        for seed in self.SEEDS:
+            base, scaled = scale_experiment(seed, 1), scale_experiment(seed, 1000)
+            self.assertGreater(scaled["KNN"]["raw"], 2 * scaled["KNN"]["scaled"])
+            np.testing.assert_allclose(scaled["Linear regression"]["raw_pred"], base["Linear regression"]["raw_pred"], atol=1e-6)
+            np.testing.assert_allclose(scaled["Decision tree"]["raw"], base["Decision tree"]["raw"], rtol=0.02)
+
+    def test_committed_repeated_simulations_reproduce(self):
+        from generate_exercise_12_cache import check_cache
+
+        self.assertEqual(check_cache(), [])
 
 
 if __name__ == "__main__":
