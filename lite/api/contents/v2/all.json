@@ -2,11 +2,11 @@
   "content": [
     {
       "content": null,
-      "created": "2026-12-25T14:03:55.874393Z",
+      "created": "2026-12-29T11:07:18.882845Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
-      "last_modified": "2026-12-25T13:43:40.177750Z",
+      "last_modified": "2026-12-29T10:38:27.470805Z",
       "mimetype": null,
       "name": "exercise_03.ipynb",
       "path": "v2/exercise_03.ipynb",
@@ -16,11 +16,11 @@
     },
     {
       "content": null,
-      "created": "2026-12-25T14:03:55.875412Z",
+      "created": "2026-12-29T11:07:18.884199Z",
       "format": null,
       "hash": null,
       "hash_algorithm": null,
-      "last_modified": "2026-12-25T13:43:40.178683Z",
+      "last_modified": "2026-12-29T10:38:27.471345Z",
       "mimetype": null,
       "name": "exercise_04.ipynb",
       "path": "v2/exercise_04.ipynb",
@@ -29,11 +29,11 @@
       "writable": true
     }
   ],
-  "created": "2026-12-25T14:03:55.875412Z",
+  "created": "2026-12-29T11:07:18.883178Z",
   "format": "json",
   "hash": null,
   "hash_algorithm": null,
-  "last_modified": "2026-12-25T14:03:55.875412Z",
+  "last_modified": "2026-12-29T11:07:18.883178Z",
   "mimetype": null,
   "name": "v2",
   "path": "v2",
