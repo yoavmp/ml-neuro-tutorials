@@ -1,4 +1,4 @@
-"""Offline structural tests for the Exercise 12 notebook (WP74 redesign).
+"""Offline structural tests for the Exercise 12 notebook (WP75, real ABIDE data).
 
 No kernel execution here -- see tests/test_exercise_12_reference_execution.py
 for executed results, repairs, activities, and numerical effects.
@@ -27,25 +27,20 @@ import generate_exercise_12_notebook as gen  # noqa: E402
 
 HEADINGS = [
     "## What this notebook covers",
-    "### How each demonstration works",
     "## 1. Leaky Pipelines",
     "### 1.1 Preprocessing leakage",
-    "#### 1.1.1 Fitting a scaler on training and validation rows",
-    "#### 1.1.2 Fitting PCA on training and validation rows",
-    "#### 1.1.3 Selecting features before cross-validation",
+    "#### 1.1.1 Fitting the scaler before splitting",
+    "#### 1.1.2 Fitting PCA before splitting",
+    "#### 1.1.3 Selecting features using validation labels",
     "### 1.2 Target leakage",
-    "#### 1.2.1 Including y directly in X",
-    "#### 1.2.2 Including y before PCA",
+    "#### 1.2.1 Including age in X",
+    "#### 1.2.2 Including age in PCA",
     "### 1.3 Model selection mistakes",
     "#### 1.3.1 Selecting tree depth by training MSE",
-    "#### 1.3.2 Test-set peeking",
-    "#### 1.3.3 Reporting the winning CV score as final performance",
-    "### 1.4 Participant leakage and the wrong split for the question",
-    "#### Repair 1: predicting new participants",
-    "#### Repair 2: predicting new conditions",
-    "## 2. Ignoring Feature Scale",
+    "#### 1.3.2 Choosing Ridge alpha on the test set",
+    "#### 1.3.3 Reporting the winning CV score",
+    "## 2. Ignoring Feature Scales",
     "## Closing",
-    "### Your own check",
 ]
 
 
@@ -54,7 +49,7 @@ class NotebookCase(unittest.TestCase):
     def setUpClass(cls):
         cls.nb = nbformat.read(LITE_PATH, as_version=4)
         cls.cells = cls.nb.cells
-        cls.setup = next(c for c in cls.cells if c["id"] == "wp74-000-setup")
+        cls.setup = next(c for c in cls.cells if c["id"] == "wp75-000-setup")
         cls.md = "\n\n".join(c["source"] for c in cls.cells if c["cell_type"] == "markdown")
         cls.visible_code = "\n\n".join(c["source"] for c in cls.cells if c["cell_type"] == "code" and c is not cls.setup)
 
@@ -69,35 +64,48 @@ class StudentNotebook(NotebookCase):
 
     def test_opening_title_then_callout(self):
         self.assertEqual(self.cells[0]["source"].strip(), "# Exercise 12: Common Mistakes and Pitfalls")
-        self.assertTrue(
-            self.cells[1]["source"].startswith("> **Every mistake in this notebook runs without an error and can produce a plausible result.**")
+        self.assertEqual(
+            self.cells[1]["source"].strip(),
+            "> **Every mistake here runs successfully and can produce a plausible score. "
+            "We will predict age from ABIDE and change one decision at a time.**",
         )
 
     def test_headings_are_explicit_and_in_order(self):
         self.assertEqual(re.findall(r"^##+ .+$", self.md, re.MULTILINE), HEADINGS)
 
     def test_numbered_contents_match_the_numbered_main_sections(self):
-        overview = next(c["source"] for c in self.cells if c["id"] == "wp74-003-overview")
-        contents = overview.split("### How each")[0]
+        overview = next(c["source"] for c in self.cells if c["id"] == "wp75-003-overview")
+        contents = overview.split("For each mistake:")[0]
         self.assertEqual(len(re.findall(r"^\d+\. ", contents, re.MULTILINE)), len(re.findall(r"^## \d", self.md, re.MULTILINE)))
 
-    def test_closing_callout_and_reflection(self):
-        self.assertIn("> **Every incorrect example ran successfully and could produce a convincing result.**", self.md)
-        self.assertIn("add to your own workflow", self.cells[-1]["source"])
+    def test_closing_question(self):
+        self.assertIn("> **Which data informed each decision? Is a plausible score enough to trust the workflow?**", self.cells[-1]["source"])
 
-    def test_removed_and_omitted_topics_are_gone(self):
+    def test_synthetic_and_removed_topics_are_gone(self):
         text = "\n".join(c["source"] for c in self.cells).lower()
         for needle in (
-            "majority", "balanced accuracy", "balanced_accuracy", "confusion", "sensitivity", "specificity", "imbalance",
-            "q-classifier-metrics", "six cases", "case 1", "case1", "case2", "case5", "a high-accuracy classifier",
-            "two components", "one last setting", "confound", "shortcut", "abide", "wp57",
+            "simulat", "synthetic", "make_trials", "voltage", "eeg", "reaction_time", "condition leakage", "participant leakage",
+            "familiar", "voxel", "memory score", "noise_multiplier", "neighbor count", "reconstruction", "fill_between",
+            "normal(", "majority", "balanced_accuracy", "confusion", "confound", "shortcut", "wp57", "wp74",
         ):
             self.assertNotIn(needle, text)
 
+    def test_only_age_is_the_target_and_only_section_2_uses_demographics(self):
+        before = "\n".join(c["source"] for c in self.cells[: next(i for i, c in enumerate(self.cells) if c["id"] == "wp75-200-intro")] if c["cell_type"] == "code" and c is not self.setup)
+        for needle in ("SEX", "FIQ", "dropna(subset"):
+            self.assertNotIn(needle, before)
+
+    def test_one_graph_per_example(self):
+        self.assertEqual(self.visible_code.count("compare_"), 9)
+        for needle in ("plt.", "subplots", "explore_"):
+            self.assertNotIn(needle, self.visible_code)
+        self.assertEqual(self.setup["source"].count("plt.subplots("), 3)  # one axes each
+        self.assertNotIn("plt.subplots(1", self.setup["source"])
+
     def test_student_text_has_no_internal_references(self):
-        for needle in ("wp74", "scripts/", "cache", "manifest", "artifact"):
+        for needle in ("wp74", "wp75", "scripts/", "cache", "manifest", "artifact"):
             self.assertNotIn(needle, self.md.lower())
-        self.assertNotIn("wp74", self.visible_code.lower())
+        self.assertNotIn("wp75", self.visible_code.lower())
 
     def test_setup_is_collapsed_and_announced(self):
         i = self.cells.index(self.setup)
@@ -118,43 +126,39 @@ class StudentNotebook(NotebookCase):
         for needle in ("pip install", "<iframe", "NotImplementedError", "..."):
             self.assertNotIn(needle, self.visible_code)
 
-    def test_simulated_data_is_labeled(self):
-        self.assertIn("All data are **simulated**", self.md)
-
     def test_questions_are_hidden_shuffled_and_all_used(self):
         ids = set(re.findall(r'^    "(q-[a-z-]+)": dict\(', self.setup["source"], re.MULTILINE))
         used = set(re.findall(r'"(q-[a-z-]+)"', self.visible_code))
         self.assertEqual(ids, used)
-        self.assertEqual(len(ids), 14)
-        self.assertEqual(self.setup["source"].count("shuffle_seed="), 14)
+        self.assertEqual(len(ids), 9)
+        self.assertEqual(self.setup["source"].count("shuffle_seed="), 9)
         self.assertNotIn("correct_ind", self.visible_code)
 
 
 class RepairCells(NotebookCase):
     """The starter is an executable copy of the incorrect example."""
 
-    def test_eleven_editable_cells(self):
+    def test_nine_editable_cells(self):
         tags = [t for c in self.cells for t in c["metadata"].get("tags", [])]
         self.assertEqual(tags, [r.tag for r in gen.REPAIRS])
-        self.assertEqual(len(tags), 11)
+        self.assertEqual(len(tags), 9)
 
     def test_starter_copies_the_example_line_for_line(self):
         for repair in gen.REPAIRS:
             i = next(i for i, c in enumerate(self.cells) if repair.tag in c["metadata"].get("tags", []))
             starter = self.cells[i]["source"].strip().splitlines()
-            example = next(c for c in self.cells if f"baseline_{repair.name} = keep_copy(" in c["source"])["source"].strip().splitlines()
+            example = next(c for c in self.cells if f"\nmistake_{repair.name} = freeze(" in c["source"])["source"].strip().splitlines()
             with self.subTest(repair.name):
                 self.assertEqual(starter[0], "# YOUR CODE HERE — repair the marked line(s)")
-                self.assertEqual(starter[1:-2], example[:-1])
-                self.assertEqual(starter[-2], example[-1].replace("baseline_", "your_", 1))
+                self.assertEqual("\n".join(starter[1:-1]), "\n".join(example).replace(f"\nmistake_{repair.name} =", f"\nyour_{repair.name} ="))
                 self.assertTrue(starter[-1].startswith("compare_"))
                 self.assertIn("YOUR CODE HERE — repair the marked line(s)", self.cells[i - 1]["source"])
 
     def test_every_mistake_is_marked_and_bolded(self):
         for repair in gen.REPAIRS:
             with self.subTest(repair.name):
-                self.assertEqual(repair.block.count("# ⚠ MISTAKE — "), len(repair.fixes))
-                i = next(i for i, c in enumerate(self.cells) if f"baseline_{repair.name} = keep_copy(" in c["source"])
+                self.assertEqual(repair.block.count("# ⚠ MISTAKE — "), sum(bad.count("⚠ MISTAKE") for bad in repair.fixes))
+                i = next(i for i, c in enumerate(self.cells) if f"\nmistake_{repair.name} = freeze(" in c["source"])
                 bold = re.findall(r"\*\*`(.+?)`\*\*", self.cells[i - 1]["source"])
                 self.assertTrue(bold)
                 marked = "\n".join(line for line in repair.block.splitlines() if "⚠ MISTAKE" in line)
@@ -169,7 +173,11 @@ class RepairCells(NotebookCase):
     def test_no_solution_line_is_visible_to_students(self):
         for repair in gen.REPAIRS:
             for good in repair.fixes.values():
-                self.assertNotIn(good.split("  #")[0].strip(), self.visible_code + self.md, repair.name)
+                for line in good.splitlines():
+                    line = line.split("  #")[0].strip()
+                    # Those two are the beginning of the incorrect line itself.
+                    if len(line) > 1 and line not in ("input_columns = cortical_columns", "input_columns = cortical_subset"):
+                        self.assertNotIn(line, "\n".join(c["source"] for c in self.cells), repair.name)
 
     def test_reference_differs_only_in_the_editable_cells(self):
         reference = nbformat.read(REFERENCE_PATH, as_version=4)

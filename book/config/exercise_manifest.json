@@ -289,18 +289,23 @@
       "templateNotebookPath": "book/lite/files/exercise_12.ipynb",
       "browserWorkingCopyName": "exercise_12.ipynb",
       "liteUrl": "lite/notebooks/index.html?path=exercise_12.ipynb",
-      "templateVersion": 2,
-      "dataAssets": [],
+      "templateVersion": 3,
+      "dataAssets": [
+        "book/lite/files/data/abide_age_brain.csv",
+        "book/lite/files/data/abide_age_brain.manifest.json",
+        "book/lite/files/data/abide_age_brain_fiq.csv",
+        "book/lite/files/data/abide_age_brain_fiq.manifest.json"
+      ],
       "extraPackages": [],
       "fallbackDownloadablePath": "downloads/chapter_12/exercise_12_portable.ipynb",
       "customPaths": {
         "generatorScripts": [
           "scripts/generate_exercise_12_notebook.py",
           "scripts/generate_exercise_12_transition_page.py",
-          "scripts/generate_exercise_12_cache.py"
+          "scripts/generate_exercise_12_reference_results.py"
         ],
         "expensiveGeneratorScripts": [
-          "scripts/generate_exercise_12_cache.py"
+          "scripts/generate_exercise_12_reference_results.py"
         ]
       }
     }

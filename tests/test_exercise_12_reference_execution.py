@@ -1,10 +1,9 @@
-"""Executes Exercise 12 (student and repaired) and checks every effect.
+"""Executes Exercise 12 (student and repaired) on the course ABIDE data.
 
 Each notebook runs in one shared namespace, cell by cell, like a kernel.
 (nbclient hangs on ipywidgets.Output with no frontend; see WP41/WP44.)
-Activities are exercised at every single-control setting and at the extremes
-of all controls. Effects are checked on seeds that were used neither to design
-the simulations (9000s) nor to build the precomputed curves (1000s).
+No test requires a mistake to look better than its repair: weak and reversed
+effects are part of the lesson. Repairs are judged by rows, columns, and logic.
 
 Run:
     .venv/bin/python -m unittest discover -s tests -p 'test_exercise_12_reference_execution.py'
@@ -17,11 +16,11 @@ import asyncio
 import contextlib
 import inspect
 import io
-import itertools
 import os
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import nbformat
 import numpy as np
@@ -31,7 +30,8 @@ REFERENCE_PATH = REPO_ROOT / "scripts" / "reference_notebooks" / "exercise_12_re
 STUDENT_PATH = REPO_ROOT / "book" / "lite" / "files" / "exercise_12.ipynb"
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
-NAMES = ["scaler", "pca_rows", "selection", "target_column", "target_pca", "tree", "alpha", "winning_cv", "participants", "conditions", "scaling"]
+NAMES = ["scaler", "pca", "selection", "target_column", "target_pca", "tree", "alpha", "winning_cv", "scaling"]
+CONTROLLED = {"scaler": 5, "pca": 5, "selection": 6, "scaling": 5}  # number of slider settings
 
 
 def run(source: str, ns: dict, name: str = "cell") -> str:
@@ -50,27 +50,45 @@ class Executed:
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
 
-        plt.show = lambda *a, **k: None  # headless: figures are drawn, never displayed
+        self.figures: dict[str, list] = {}
+        current = [""]
+        plt.show = lambda *a, **k: self.figures.setdefault(current[0], []).append(_describe(plt.gcf()))
         self.ns: dict = {}
         self.output: dict[str, str] = {}
+        self.editable: dict[str, str] = {}
         self.source = {c["id"]: c["source"] for c in nbformat.read(path, as_version=4).cells if c["cell_type"] == "code"}
-        self.editable = {}
         old = os.getcwd()
-        os.chdir(REPO_ROOT / "tests")  # prove no data file is needed
+        os.chdir(REPO_ROOT / "book" / "lite" / "files")
         try:
             for cell_id, source in self.source.items():
+                current[0] = cell_id
                 self.output[cell_id] = run(source, self.ns, cell_id)
                 for n in NAMES:
-                    if f"\nyour_{n} = keep_copy(" in source:
+                    if f"\nyour_{n} = freeze(" in source:
                         self.editable[n] = source
         finally:
             os.chdir(old)
 
-    def check(self, name: str, result: dict | None = None) -> bool:
-        result = self.ns[f"your_{name}"] if result is None else result
-        if name in ("participants", "conditions"):
-            return self.ns["_check_split"](result, name[:-1])[0]
-        return self.ns[f"_check_{name}"](result)[0]
+    def state(self, name: str, ns: dict | None = None) -> str:
+        """The state that the comparison itself reports for the student's results."""
+        ns = ns or self.ns
+        seen = []
+        # Functions look names up where they were defined, also when ``ns`` is a copy.
+        defined_in = ns[f"compare_{name}"].__globals__
+        with mock.patch.dict(defined_in, {"_status": lambda state, message: seen.append(state)}):
+            run(f"compare_{name}(mistake_{name}, your_{name})", ns)
+        return seen[0]
+
+
+def _describe(fig) -> dict:
+    ax = fig.axes[0]
+    legend = ax.get_legend()
+    return {
+        "axes": len(fig.axes),
+        "labels": (ax.get_xlabel(), ax.get_ylabel()),
+        "legend": [t.get_text() for t in legend.get_texts()] if legend else [],
+        "equal": ax.get_aspect() == 1.0 and ax.get_xlim() == ax.get_ylim(),
+    }
 
 
 STUDENT = REFERENCE = None
@@ -81,253 +99,205 @@ def setUpModule():
     STUDENT, REFERENCE = Executed(STUDENT_PATH), Executed(REFERENCE_PATH)
 
 
-def _same(a, b) -> bool:
-    if isinstance(a, (list, tuple, np.ndarray, float, int, np.number)):
-        return np.array_equal(np.asarray(a), np.asarray(b))
-    if hasattr(a, "get_params"):
-        fitted = [k for k, v in vars(a).items() if k.endswith("_") and isinstance(v, (np.ndarray, float))]
-        return type(a) is type(b) and all(np.array_equal(getattr(a, k), getattr(b, k)) for k in fitted)
-    return type(a) is type(b)
+def _mse(truth, predicted):
+    return float(np.mean((np.asarray(truth) - np.asarray(predicted)) ** 2))
 
 
 class Repairs(unittest.TestCase):
-    def test_all_demonstrations_found(self):
+    def test_all_nine_found(self):
         self.assertEqual(list(STUDENT.editable), NAMES)
 
-    def test_unchanged_starters_agree_with_the_baseline_and_do_not_pass(self):
+    def test_unchanged_starters_repeat_the_mistake(self):
         for n in NAMES:
             with self.subTest(n):
-                self.assertFalse(STUDENT.check(n))
-                baseline, yours = STUDENT.ns[f"baseline_{n}"], STUDENT.ns[f"your_{n}"]
-                for key in baseline:
-                    self.assertTrue(_same(baseline[key], yours[key]), key)
+                self.assertEqual(STUDENT.state(n), "mistake")
 
-    def test_reference_repairs_pass(self):
+    def test_reference_repairs_verify(self):
         for n in NAMES:
             with self.subTest(n):
-                self.assertTrue(REFERENCE.check(n))
+                self.assertEqual(REFERENCE.state(n), "verified")
 
-    def test_repairs_work_in_the_student_kernel_in_any_order_without_touching_the_baseline(self):
+    def test_repair_and_undo_in_the_student_kernel_without_touching_the_mistake(self):
         ns = dict(STUDENT.ns)
         for n in reversed(NAMES):
             with self.subTest(n):
-                baseline = ns[f"baseline_{n}"]
-                before = ns["keep_copy"](**baseline)
-                for _ in range(2):  # repeated execution
-                    run(REFERENCE.editable[n], ns)
-                    self.assertTrue(STUDENT.check(n, ns[f"your_{n}"]))
-                self.assertIs(ns[f"baseline_{n}"], baseline)
-                self.assertTrue(all(_same(before[k], baseline[k]) for k in before))
-                run(STUDENT.editable[n], ns)  # undoing the repair is noticed too
-                self.assertFalse(STUDENT.check(n, ns[f"your_{n}"]))
+                frozen = ns[f"mistake_{n}"]
+                before = repr(frozen)
+                run(REFERENCE.editable[n], ns)
+                run(REFERENCE.editable[n], ns)
+                self.assertEqual(STUDENT.state(n, ns), "verified")
+                self.assertIs(ns[f"mistake_{n}"], frozen)
+                self.assertEqual(repr(frozen), before)
+                run(STUDENT.editable[n], ns)
+                self.assertEqual(STUDENT.state(n, ns), "mistake")
 
-    def test_plausible_but_wrong_repairs_do_not_pass(self):
+    def test_plausible_but_wrong_repairs_do_not_verify(self):
         wrong = {
-            "scaler": [("StandardScaler().fit(X_train_val_memory)", "StandardScaler().fit(X_val_memory)")],
-            "pca_rows": [(".fit(X_train_val_regions)", ".fit(X_val_regions)")],
-            "selection": [("voxel_selector.fit_transform(voxels, task_labels)", "voxels")],
-            "target_column": [('"alpha_power_uV2",\n    "reaction_time_ms",', "")],
-            "target_pca": [('"occipital",\n    "attention_score",', "")],
-            "tree": [("int(np.argmin(train_mse_by_depth))", "4")],
-            "alpha": [("mean_squared_error(y_test_ridge, candidate.predict(X_test_ridge))", "mean_squared_error(y_train_ridge, candidate.predict(X_train_ridge))")],
-            "winning_cv": [("inner_cv_mse[winner]", "np.mean(inner_cv_mse)")],
-            "participants": [("np.isin(np.arange(len(trials)), held_out_rows)", 'trials["condition"].isin(["A", "B"]).to_numpy()')],
-            "conditions": [("np.isin(np.arange(len(trials)), held_out_rows)", 'trials["participant"].isin(["P01", "P02"]).to_numpy()')],
-            "scaling": [("KNeighborsRegressor(n_neighbors=10)  #", "make_pipeline(StandardScaler(), KNeighborsRegressor(n_neighbors=3))  #")],
+            "scaler": ("np.vstack([X_train, X_validation])", "X_validation"),
+            "pca": ("pca.fit_transform(X_train_val)", "pca.fit(X_validation).transform(X_train_val)"),
+            "selection": ("X_train_val.corrwith(y_train_val)", "X_validation.corrwith(y_validation)"),
+            "target_column": ('cortical_columns + ["AGE_AT_SCAN"]', "cortical_columns[:100]"),
+            "target_pca": ('cortical_subset + ["AGE_AT_SCAN"]', "cortical_columns"),
+            "tree": ("int(np.argmin(training_mse))", "4"),
+            "alpha": ("deciding_rows = test", "deciding_rows = audit"),
+            "winning_cv": ('min(search["cv_mse"])', 'np.mean(search["cv_mse"])'),
+            "scaling": ("make_pipeline(model)", "make_pipeline(StandardScaler(), KNeighborsRegressor(n_neighbors=50))"),
         }
         self.assertEqual(set(wrong), set(NAMES))
-        for n, edits in wrong.items():
-            source = STUDENT.editable[n]
-            for old, new in edits:
-                self.assertIn(old, source)
-                source = source.replace(old, new)
+        for n, (old, new) in wrong.items():
+            self.assertIn(old, STUDENT.editable[n])
             ns = dict(STUDENT.ns)
+            run(STUDENT.editable[n].replace(old, new), ns)
             with self.subTest(n):
-                run(source, ns)
-                self.assertFalse(STUDENT.check(n, ns[f"your_{n}"]))
+                self.assertEqual(STUDENT.state(n, ns), "changed")
 
 
-class DisplayedStudy(unittest.TestCase):
-    """The single study on screen (seed 12), independent of the audit."""
+class DataAndRows(unittest.TestCase):
+    def test_table(self):
+        ns = STUDENT.ns
+        self.assertEqual(ns["X"].shape, (1004, 360))
+        self.assertTrue(all(c.startswith("fsCT_") for c in ns["cortical_columns"]))
+        self.assertFalse(np.isnan(ns["X"]).any() or np.isnan(ns["y"]).any())
+        self.assertEqual((len(ns["scale_train"]), len(ns["scale_validation"])), (681, 227))
+        self.assertEqual(set(ns["abide"]["SEX"]), {1, 2})
 
-    def test_trials_table(self):
-        t = REFERENCE.ns["trials"]
-        self.assertEqual(len(t), 320)
-        self.assertEqual(list(t["participant"][:10]), ["P01"] * 8 + ["P02"] * 2)
-        self.assertEqual(list(t["condition"][:10]), list("ABCDEFGH") + ["A", "B"])
-        self.assertFalse(t.duplicated(["participant", "condition"]).any())
-        self.assertNotIn("participant", REFERENCE.ns["feature_columns_trials"])
-        self.assertNotIn("condition", REFERENCE.ns["feature_columns_trials"])
-        self.assertTrue(t["reaction_time_ms"].between(250, 750).all())
-
-    def test_split_masks(self):
-        ns = REFERENCE.ns
-        for seed in range(30):
-            for split, factor, other in (("participants", "participant", "condition"), ("conditions", "condition", "participant"), ("random", None, None)):
-                mask = ns["make_test_mask"](ns["trials"], split, seed)
-                self.assertEqual(mask.sum(), 80)
-                training = ns["trials"][~mask]
-                if factor:
-                    self.assertEqual(ns["overlap_counts"](ns["trials"], mask)[factor], 0)
-                    self.assertEqual(training[other].nunique(), ns["trials"][other].nunique())
-                else:
-                    self.assertEqual((training["participant"].nunique(), training["condition"].nunique()), (40, 8))
-
-    def test_strength_controls_keep_the_draws(self):
-        make = REFERENCE.ns["make_trials"]
-        a, b = make(12, 0, 0), make(12, 80, 60)
-        columns = [c for c in a.columns if c != "reaction_time_ms"]
-        self.assertTrue(a[columns].equals(b[columns]))
-
-    def test_repairs_change_the_displayed_results(self):
-        b = {n: REFERENCE.ns[f"baseline_{n}"] for n in NAMES}
-        y = {n: REFERENCE.ns[f"your_{n}"] for n in NAMES}
-        self.assertLess(b["scaler"]["val_mse"], 0.8 * y["scaler"]["val_mse"])
-        self.assertGreater(b["selection"]["fold_accuracy"].mean(), 0.75)
-        self.assertLess(abs(y["selection"]["fold_accuracy"].mean() - 0.5), 0.15)
-        self.assertGreater(b["tree"]["selected_depth"], y["tree"]["selected_depth"])
-        self.assertNotEqual(b["alpha"]["selected_alpha"], y["alpha"]["selected_alpha"])
-        for n in ("participants", "conditions"):
-            self.assertGreater(y[n]["test_rmse_ms"], b[n]["test_rmse_ms"] + 5)
-
-    def test_visible_cross_validation_matches_the_simulation(self):
-        winner = REFERENCE.ns["winning_cv_experiment"](12, (30,))[30]
-        self.assertAlmostEqual(winner["winning_cv"], min(REFERENCE.ns["baseline_winning_cv"]["inner_cv_mse"]), places=6)
-        self.assertAlmostEqual(winner["test"], REFERENCE.ns["your_winning_cv"]["reported_mse"], places=6)
-        self.assertAlmostEqual(winner["nested_cv"], float(np.mean(REFERENCE.ns["outer_mse"])), places=6)
-
-
-class Activities(unittest.TestCase):
-    def test_every_activity_at_every_setting_and_at_the_extremes(self):
-        import matplotlib.pyplot as plt
+    def test_public_source_gives_the_same_table(self):
+        """Colab has no local data files; the raw source has another column order."""
+        import pandas as pd
 
         ns = STUDENT.ns
-        captured = []
-        original = ns["_activity"]
-        ns["_activity"] = lambda render, **controls: captured.append((render, controls))
-        try:
-            calls = [s for s in STUDENT.source.values() if s.startswith("explore_")]
-            for call in calls:
-                run(call, ns)
-        finally:
-            ns["_activity"] = original
-        self.assertEqual(len(captured), 10)
+        course = ns["abide"]
+        raw = course[ns["cortical_columns"][::-1]].copy()
+        raw.insert(0, "subject", np.arange(len(raw)) + 1000)
+        raw.insert(1, "age", course["AGE_AT_SCAN"] + 1e-9)
+        raw.insert(2, "sex", course["SEX"].astype(float))
+        people = pd.DataFrame({"SUB_ID ": raw["subject"], "FIQ": course["FIQ"].fillna(-9999)}).sample(frac=1, random_state=0)
+        with mock.patch.object(pd, "read_csv", side_effect=lambda url, **k: raw if url.endswith("abide2.tsv") else people):
+            old = os.getcwd()
+            os.chdir(REPO_ROOT / "tests")
+            try:
+                loaded = ns["load_abide_table"]()
+            finally:
+                os.chdir(old)
+        pd.testing.assert_frame_equal(loaded, course)
 
-        def values(control):
-            return [o[1] if isinstance(o, tuple) else o for o in control.options]
+    def test_splits_never_share_participants(self):
+        ns = STUDENT.ns
+        partitions = [p for s in ns["splits_by_size"].values() for p in s] + ns["ridge_partitions"]
+        partitions += [(ns["train_rows"], ns["validation_rows"]), (ns["tree_train_rows"], ns["tree_validation_rows"], ns["tree_test_rows"])]
+        for partition in partitions:
+            rows = np.concatenate(partition)
+            self.assertEqual(len(rows), len(set(rows)))
+        self.assertEqual({k: (len(v), len(v[0][0]), len(v[0][1])) for k, v in ns["splits_by_size"].items()}, {k: (100, k, k // 4) for k in (20, 50, 100, 200, 500)})
+        self.assertEqual([len(r) for r in ns["ridge_partitions"][0]], [200, 100, 100, 604])
+
+    def test_pca_rows_stay_aligned(self):
+        ns = REFERENCE.ns
+        for which, fitted_on in (("mistake_pca", 1004), ("your_pca", 753)):
+            pca, model, predicted = ns[which][10]
+            self.assertEqual(pca.n_samples_, fitted_on)
+            np.testing.assert_allclose(predicted, model.predict(pca.transform(ns["X_validation"])), atol=1e-8)
+            self.assertLess(_mse(ns["y_validation"], predicted), 0.5 * np.var(ns["y_validation"]))
+
+    def test_selecting_everything_makes_both_versions_identical(self):
+        ns = REFERENCE.ns
+        np.testing.assert_array_equal(ns["mistake_selection"][100][-1], ns["your_selection"][100][-1])
+        self.assertEqual([len(ns["your_selection"][k][1]) for k in (1, 5, 10, 20, 50, 100)], [4, 18, 36, 72, 180, 360])
+
+    def test_audit_rows_never_affect_a_choice(self):
+        ns = dict(REFERENCE.ns)
+        audit = ns["ridge_partitions"][0][3]
+        ns["y"] = ns["y"].copy()
+        ns["y"][audit] += 1000
+        ns["ridge_partitions"], ns["fitted_ridge_models"] = ns["ridge_partitions"][:1], ns["fitted_ridge_models"][:1]
+        for source, original in ((REFERENCE.editable["alpha"], "your_alpha"), (STUDENT.editable["alpha"], "mistake_alpha")):
+            run(source.split("\ncompare_")[0], ns)
+            self.assertEqual(ns["your_alpha"]["chosen"][0], REFERENCE.ns[original]["chosen"][0])
+
+    def test_linear_regression_and_trees_ignore_units(self):
+        ns = REFERENCE.ns
+        for count in ns["cortical_counts"]:
+            raw, scaled = ns["mistake_scaling"][count], ns["your_scaling"][count]
+            self.assertAlmostEqual(raw["Linear regression"][1], scaled["Linear regression"][1], places=5)
+            self.assertLess(abs(raw["Decision tree"][1] / scaled["Decision tree"][1] - 1), 0.1)
+            self.assertNotAlmostEqual(raw["KNN"][1], scaled["KNN"][1], places=1)
+
+
+class Graphs(unittest.TestCase):
+    def test_one_labeled_graph_per_example(self):
+        for nb, label in ((STUDENT, "correct reference"), (REFERENCE, "your repaired code")):
+            shown = {k: v for k, v in nb.figures.items()}
+            self.assertEqual(len(shown), 9)
+            for cell_id, figures in shown.items():
+                with self.subTest(cell_id):
+                    self.assertTrue(cell_id.endswith("-repair"))
+                    self.assertEqual((len(figures), figures[0]["axes"]), (1, 1))
+                    text = " ".join([*figures[0]["labels"], *figures[0]["legend"]]).lower()
+                    self.assertIn("years", text)
+                    if "-132-" not in cell_id:  # its groups are named on the x axis
+                        self.assertIn(label, text)
+                    if not cell_id.startswith(("wp75-132", "wp75-200")):
+                        self.assertTrue(figures[0]["equal"])
+
+    def test_every_slider_setting_redraws_one_graph(self):
+        import matplotlib.pyplot as plt
 
         # CI runs every test module in one process, so other exercises may have left figures open.
         already_open = plt.get_fignums()
-        for call, (render, controls) in zip(calls, captured):
-            default = {k: c.value for k, c in controls.items()}
-            settings = [default] + [default | {k: v} for k, c in controls.items() for v in values(c)]
-            ends = [(values(c)[0], values(c)[-1]) for c in controls.values()]
-            settings += [dict(zip(controls, combo)) for combo in itertools.product(*ends)]
-            settings = [dict(s) for s in dict.fromkeys(tuple(s.items()) for s in settings)]
-            texts = set()
-            for setting in settings:
-                with self.subTest(call=call, **setting):
-                    text = io.StringIO()
-                    with contextlib.redirect_stdout(text):
-                        render(**setting)
-                    self.assertTrue(text.getvalue().strip())
-                    self.assertEqual(plt.get_fignums(), already_open)  # nothing accumulates
-                    texts.add(text.getvalue())
-            self.assertGreater(len(texts), 1, call)
+        for nb in (STUDENT, REFERENCE):
+            for n, n_settings in CONTROLLED.items():
+                drawn, captured = [], []
+                with mock.patch.dict(nb.ns, {"_with_control": lambda label, options, value, draw: captured.append((options, value, draw))}):
+                    run(f"compare_{n}(mistake_{n}, your_{n})", nb.ns)
+                options, value, draw = captured[0]
+                self.assertEqual(len(options), n_settings)
+                self.assertIn(value, options)
+                with mock.patch.object(plt, "show", lambda *a, **k: drawn.append(1)), contextlib.redirect_stdout(io.StringIO()):
+                    for option in options:
+                        draw(option)
+                self.assertEqual(len(drawn), n_settings, n)
+        self.assertEqual(plt.get_fignums(), already_open)
 
-    def test_split_activity_matches_a_direct_refit(self):
-        text = REFERENCE.output["wp74-145-activity"]
-        direct = REFERENCE.ns["split_experiment"](12, 40, 20)
-        for value in direct.values():
-            self.assertIn(f"{value:.1f}", text)
+
+class StoredReference(unittest.TestCase):
+    def test_stored_results_match_the_repaired_code(self):
+        import generate_exercise_12_reference_results as results
+        import json
+
+        stored = json.loads((REPO_ROOT / "scripts" / "exercise_12_reference_results.json").read_text())
+        for key, value in results.fingerprint().items():
+            self.assertEqual(stored[key], value, key)
+        ns = REFERENCE.ns
+        correct = {
+            "scaler": {str(k): v for k, v in ns["your_scaler"]["mse"].items()},
+            "pca": {str(k): list(v[-1]) for k, v in ns["your_pca"].items()},
+            "selection": {str(k): list(v[-1]) for k, v in ns["your_selection"].items()},
+            "winning_cv": ns["your_winning_cv"]["reported_mse"],
+            "tree": {k: ns["your_tree"][k] for k in ("selected_depth", "predicted_age")},
+        }
+        for name, value in correct.items():
+            self.assertEqual(results.differences(stored["results"][name], value), [], name)
 
 
 class Questions(unittest.TestCase):
     def test_correct_and_incorrect_feedback(self):
-        ns = STUDENT.ns
-        shown = []
-        originals = ns["make_single_choice_question"], ns["make_multi_choice_question"]
-        ns["make_single_choice_question"] = lambda *a: shown.append(originals[0](*a)) or shown[-1]
-        ns["make_multi_choice_question"] = lambda *a: shown.append(originals[1](*a)) or shown[-1]
-        positions = set()
-        try:
+        ns, shown, positions = STUDENT.ns, [], set()
+        original = ns["make_single_choice_question"]
+        with mock.patch.dict(ns, {"make_single_choice_question": lambda *a: shown.append(original(*a)) or shown[-1]}):
             for qid, q in ns["_QUESTIONS"].items():
                 run(f'show_question("{qid}")', ns)
-                children = shown[-1].children
-                button = next(c for c in children if type(c).__name__ == "Button")
-
-                def press():
-                    out = io.StringIO()
-                    with contextlib.redirect_stdout(out):
-                        button.click()
-                    return out.getvalue()
-
+                radio = next(c for c in shown[-1].children if type(c).__name__ == "RadioButtons")
+                button = next(c for c in shown[-1].children if type(c).__name__ == "Button")
+                right = radio.options.index(q["options"][q["correct_index"]])
+                positions.add(right)
                 with self.subTest(qid):
-                    if q["type"] == "single":
-                        radio = next(c for c in children if type(c).__name__ == "RadioButtons")
-                        right = radio.options.index(q["options"][q["correct_index"]])
-                        positions.add(right)
-                        radio.index = right
-                        self.assertIn("Correct", press())
-                        radio.index = (right + 1) % len(radio.options)
-                    else:
-                        boxes = {c.description: c for c in children if type(c).__name__ == "Checkbox"}
-                        for i in q["correct_indices"]:
-                            boxes[q["statements"][i]].value = True
-                        self.assertIn("Correct", press())
-                        boxes[q["statements"][0]].value = False
-                    self.assertIn("Not quite", press())
-        finally:
-            ns["make_single_choice_question"], ns["make_multi_choice_question"] = originals
+                    for index, expected in ((right, "Correct"), ((right + 1) % 3, "Not quite")):
+                        radio.index = index
+                        out = io.StringIO()
+                        with contextlib.redirect_stdout(out):
+                            button.click()
+                        self.assertIn(expected, out.getvalue())
         self.assertEqual(positions, {0, 1, 2})  # the answer is not always in one place
-
-
-class Effects(unittest.TestCase):
-    """Direction and size of the effects on independent seeds. The full audit
-    (more repetitions, all criteria) is generate_exercise_12_cache.py --audit."""
-
-    SEEDS = range(7000, 7020)
-
-    def mean(self, demo, args, metric, seeds=None):
-        from generate_exercise_12_cache import measure
-
-        return np.array([measure(demo, args, s)[metric] for s in (seeds or self.SEEDS)])
-
-    def test_preprocessing_leaks(self):
-        self.assertLess(self.mean("scaler", (4,), "leaky").mean(), 0.8 * self.mean("scaler", (4,), "honest").mean())
-        gain = self.mean("pca_rows", (10, 40), "honest_val_reconstruction_mse") - self.mean("pca_rows", (10, 40), "leaky_val_reconstruction_mse")
-        fresh = self.mean("pca_rows", (10, 40), "honest_fresh_reconstruction_mse") - self.mean("pca_rows", (10, 40), "leaky_fresh_reconstruction_mse")
-        self.assertTrue((gain > 0).all())
-        self.assertGreater(gain.mean(), 2 * fresh.mean())
-
-    def test_selection_on_noise(self):
-        from exercise_12_simulations import selection_experiment
-
-        runs = [selection_experiment(s) for s in self.SEEDS]
-        self.assertGreater(np.mean([r["leaky"] for r in runs]), 0.75)
-        self.assertLess(abs(np.mean([r["honest"] for r in runs]) - 0.5), 0.06)  # about 4 SE with 20 studies
-        same = selection_experiment(7000, n_features=10, n_selected=20)
-        self.assertEqual(same["leaky"], same["honest"])
-
-    def test_target_leaks_and_tree_depth(self):
-        self.assertGreater(self.mean("target_column", (1,), "leaky_test_r2").min(), 0.999)
-        self.assertLess(self.mean("target_column", (1,), "honest_test_r2").mean(), 0.6)
-        self.assertGreater((self.mean("target_pca", (1,), "leaky_test_r2") - self.mean("target_pca", (1,), "honest_test_r2")).mean(), 0.15)
-        self.assertGreater(self.mean("tree", (1,), "leaky_fresh_mse").mean(), 1.2 * self.mean("tree", (1,), "honest_fresh_mse").mean())
-
-    def test_feature_scale(self):
-        from exercise_12_simulations import scale_experiment
-
-        for seed in self.SEEDS:
-            base, scaled = scale_experiment(seed, 1), scale_experiment(seed, 1000)
-            self.assertGreater(scaled["KNN"]["raw"], 2 * scaled["KNN"]["scaled"])
-            np.testing.assert_allclose(scaled["Linear regression"]["raw_pred"], base["Linear regression"]["raw_pred"], atol=1e-6)
-            np.testing.assert_allclose(scaled["Decision tree"]["raw"], base["Decision tree"]["raw"], rtol=0.02)
-
-    def test_committed_repeated_simulations_reproduce(self):
-        from generate_exercise_12_cache import check_cache
-
-        self.assertEqual(check_cache(), [])
 
 
 if __name__ == "__main__":

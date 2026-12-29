@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Compute the results of Exercise 12's repaired code, for the student copy.
+
+The student notebook must draw a correct reference before a repair is done,
+without containing the solution. This script runs the reference notebook's own
+visible cells (same data files, rows, and settings) and stores only the
+resulting numbers in ``exercise_12_reference_results.json``.
+
+Modes:
+  --write   run the repaired code and store its results.
+  --check   run it again and fail if the stored results, code, or data differ.
+"""
+
+from __future__ import annotations
+
+import argparse
+import contextlib
+import hashlib
+import io
+import json
+import os
+import sys
+from pathlib import Path
+
+import numpy as np
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+DATA_FILES = [REPO_ROOT / "book" / "lite" / "files" / "data" / name for name in ("abide_age_brain.csv", "abide_age_brain_fiq.csv")]
+
+
+def _round(values, digits=3):
+    return [round(float(v), digits) for v in values]
+
+
+def code_cells() -> list[str]:
+    import generate_exercise_12_notebook as gen
+
+    cells = [s.render("reference") if isinstance(s, gen.Editable) else s for s in gen._all_specs("reference")]
+    skip = ("show_question(", "compare_")
+    return [
+        "\n".join(line for line in c["source"].splitlines() if not line.startswith(skip))
+        for c in cells
+        if c["cell_type"] == "code" and not c["id"].endswith("-setup")
+    ]
+
+
+def compute() -> dict:
+    import exercise_12_display as display
+
+    ns = {k: v for k, v in vars(display).items() if not k.startswith("__")}
+    old = os.getcwd()
+    os.chdir(REPO_ROOT / "book" / "lite" / "files")
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            for source in code_cells():
+                exec(source, ns)
+    finally:
+        os.chdir(old)
+    return {
+        "scaler": {str(k): _round(v) for k, v in ns["your_scaler"]["mse"].items()},
+        "pca": {str(k): _round(v[-1]) for k, v in ns["your_pca"].items()},
+        "selection": {str(k): _round(v[-1]) for k, v in ns["your_selection"].items()},
+        "target_column": _round(ns["your_target_column"]["predicted_age"]),
+        "target_pca": _round(ns["your_target_pca"]["predicted_age"]),
+        "tree": {"selected_depth": ns["your_tree"]["selected_depth"], "predicted_age": _round(ns["your_tree"]["predicted_age"])},
+        "alpha": {k: _round(ns["your_alpha"][k]) for k in ("reported_mse", "audit_mse")},
+        "winning_cv": _round(ns["your_winning_cv"]["reported_mse"]),
+        "scaling": {str(k): {name: round(float(mse), 3) for name, (_, mse) in v.items()} for k, v in ns["your_scaling"].items()},
+    }
+
+
+def fingerprint() -> dict:
+    return {
+        "code_sha256": hashlib.sha256("\n\n".join(code_cells()).encode()).hexdigest(),
+        "data_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in DATA_FILES},
+    }
+
+
+def differences(a, b, path="results") -> list[str]:
+    if isinstance(a, dict) and isinstance(b, dict):
+        if a.keys() != b.keys():
+            return [f"{path}: different entries"]
+        return [d for k in a for d in differences(a[k], b[k], f"{path}/{k}")]
+    if np.shape(a) != np.shape(b) or not np.allclose(a, b, atol=0.002, rtol=0):
+        return [f"{path}: values differ"]
+    return []
+
+
+def main() -> None:
+    import generate_exercise_12_notebook as gen
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--write", action="store_true")
+    group.add_argument("--check", action="store_true")
+    if parser.parse_args().write:
+        gen.RESULTS_PATH.write_text(json.dumps({**fingerprint(), "results": compute()}, separators=(",", ":")).replace('],"', '],\n"') + "\n")
+        print(f"wrote {gen.RESULTS_PATH.relative_to(REPO_ROOT)}")
+        return
+    stored = json.loads(gen.RESULTS_PATH.read_text())
+    problems = [f"{key} is out of date" for key, value in fingerprint().items() if stored[key] != value]
+    problems += differences(stored["results"], compute())
+    if problems:
+        raise SystemExit("Exercise 12 reference results check failed (run --write):\n- " + "\n- ".join(problems))
+    print("OK: reference results reproduce")
+
+
+if __name__ == "__main__":
+    main()
