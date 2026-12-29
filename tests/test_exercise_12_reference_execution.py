@@ -216,6 +216,8 @@ class Activities(unittest.TestCase):
         def values(control):
             return [o[1] if isinstance(o, tuple) else o for o in control.options]
 
+        # CI runs every test module in one process, so other exercises may have left figures open.
+        already_open = plt.get_fignums()
         for call, (render, controls) in zip(calls, captured):
             default = {k: c.value for k, c in controls.items()}
             settings = [default] + [default | {k: v} for k, c in controls.items() for v in values(c)]
@@ -229,7 +231,7 @@ class Activities(unittest.TestCase):
                     with contextlib.redirect_stdout(text):
                         render(**setting)
                     self.assertTrue(text.getvalue().strip())
-                    self.assertEqual(plt.get_fignums(), [])  # nothing accumulates
+                    self.assertEqual(plt.get_fignums(), already_open)  # nothing accumulates
                     texts.add(text.getvalue())
             self.assertGreater(len(texts), 1, call)
 
