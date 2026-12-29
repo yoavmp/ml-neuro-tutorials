@@ -11,11 +11,6 @@ never-built stub for a different, never-implemented topic -- "Review and
 Exam-Style Questions" -- with no reviewable historical content of its own,
 unlike the real legacy Exercise 10 notebook this WP leaves untouched).
 
-**Local-only (WP57):** this page is wired into book/_toc.yml and removed
-from book/_config.yml's exclude_patterns ONLY on this feature branch, for
-local author preview -- see WPs/reports/WP57_REPORT.md. Not merged, not
-pushed, not deployed.
-
 Modes:
   --write   regenerate book/chapters/chapter_12/exercise_12.ipynb.
   --check   fail if the committed file is stale.
@@ -59,6 +54,11 @@ The notebook opens with a **Back to course contents** button, and a
 edits) at any time. Your edits are stored only in this browser; use download
 if you want a copy that survives clearing your browser data or moving to a
 different device or browser.
+
+**Opened this exercise before?** Your browser keeps showing your own saved
+copy, which may be an earlier version. To load the current version, first click
+**Download my notebook** to keep your work, and then click **Reset from course
+template**. The current version starts with Section 1, "Leaky Pipelines".
 
 If you would rather work outside the browser, <a href="{DOWNLOAD_URL}">download
 the same notebook</a> and open it in a local Jupyter installation, or in

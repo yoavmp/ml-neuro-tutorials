@@ -2,401 +2,224 @@ import { expect, test, type Page } from "@playwright/test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-// End-to-end proof that the WP57 Exercise 12 ("Common Mistakes and
-// Pitfalls") JupyterLite notebook works in a real browser against the
-// actual combined jupyter-book + jupyter-lite build, modeled directly on
-// exercise-09-lite.spec.ts's own patterns. Every checked question's
-// correct answer is reproducibly shuffled per question (never first), so
-// every "click the correct option" step below selects by the option's own
-// TEXT, never by position -- this is itself part of what this file is
-// verifying, not an implementation detail to work around.
-//
-// Local-only (WP57): this notebook and its chapter page are wired into
-// book/_toc.yml/_config.yml on the feature branch only (see
-// WPs/reports/WP57_REPORT.md) -- this spec therefore requires a local
-// `jupyter-book build book --all` + `jupyter lite build` to have been run
-// first, exactly like exercise-09-lite.spec.ts already did while Exercise
-// 9 was local-only.
+// Real-browser proof for Exercise 12 ("Common Mistakes and Pitfalls", WP74)
+// against the combined jupyter-book + jupyter-lite build. Repairs are typed
+// in from the committed reference notebook, so this spec can never drift from
+// the solutions the Python tests verify. Set EXERCISE_12_BASE_URL to run the
+// same checks against a deployed site.
 
-test.setTimeout(240_000);
+// Generous: Run All boots a whole Python runtime, and CI machines are slow.
+test.setTimeout(720_000);
 
-const NOTEBOOK_URL = "/lite/notebooks/index.html?path=exercise_12.ipynb";
+const BASE = process.env.EXERCISE_12_BASE_URL ?? "";
+const NOTEBOOK_URL = `${BASE}/lite/notebooks/index.html?path=exercise_12.ipynb`;
+const MOD = process.platform === "darwin" ? "Meta" : "Control";
+
+type Cell = { id: string; cell_type: string; source: string | string[]; metadata: { tags?: string[] } };
+const readCells = (file: string): Cell[] =>
+  (JSON.parse(fs.readFileSync(file, "utf8")).cells as Cell[]).map((c) => ({
+    ...c,
+    source: Array.isArray(c.source) ? c.source.join("") : c.source,
+  }));
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+const reference = readCells(path.join(root, "scripts/reference_notebooks/exercise_12_reference.ipynb"));
+const repairs = reference
+  .filter((c) => c.metadata.tags?.some((t) => t.startsWith("wp74-repair-")))
+  .map((c) => ({ name: c.metadata.tags![0]!.replace("wp74-repair-", ""), source: (c.source as string).trim() }));
 
 async function scrollWindowed(page: Page, fraction: number) {
   await page.evaluate((f) => {
     const el = document.querySelector(".jp-WindowedPanel-outer");
     if (el) el.scrollTop = el.scrollHeight * f;
   }, fraction);
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(250);
 }
 
-async function scrollToVisible(
-  page: Page,
-  text: string,
-  cellSelector = ".jp-CodeCell",
-): Promise<import("@playwright/test").Locator> {
-  const locator = page.locator(cellSelector, { hasText: text }).first();
-  for (let f = 0; f <= 1.001; f += 0.05) {
+async function scrollToVisible(page: Page, text: string | RegExp, selector = ".jp-CodeCell") {
+  const locator = page.locator(selector, { hasText: text }).first();
+  if ((await locator.count()) > 0 && (await locator.boundingBox())) {
+    await locator.scrollIntoViewIfNeeded();
+    return locator;
+  }
+  for (let f = 0; f <= 1.001; f += 0.02) {
     await scrollWindowed(page, f);
     if ((await locator.count()) > 0 && (await locator.boundingBox())) {
+      await locator.scrollIntoViewIfNeeded();
       return locator;
     }
   }
   throw new Error(`cell containing "${text}" never became visible while scrolling`);
 }
 
-async function waitForKernelIdle(page: Page, timeoutMs = 600_000) {
-  await page.waitForFunction(
-    () => document.querySelector(".jp-Notebook-ExecutionIndicator")?.getAttribute("data-status") === "idle",
-    undefined,
-    { timeout: timeoutMs, polling: 1_000 },
-  );
+async function open(page: Page) {
+  await page.goto(NOTEBOOK_URL, { waitUntil: "load" });
+  // Attached, not visible: the toolbar folds this label away on narrow screens.
+  await expect(page.locator("text=Python (Pyodide)").first()).toBeAttached({ timeout: 60_000 });
 }
 
 async function runAllCells(page: Page) {
   await page.click("text=Run");
   await page.waitForTimeout(200);
   await page.locator(".lm-Menu-itemLabel", { hasText: "Run All Cells" }).first().click();
-  await waitForKernelIdle(page);
+  await page.waitForFunction(
+    () => document.querySelector(".jp-Notebook-ExecutionIndicator")?.getAttribute("data-status") === "idle",
+    undefined,
+    { timeout: 600_000, polling: 1_000 },
+  );
 }
 
-async function fillBlank(page: Page, anchorText: string, solution: string) {
-  const target = await scrollToVisible(page, anchorText);
-  const editor = target.locator(".cm-content").first();
-  await editor.click();
-  await page.waitForTimeout(150);
-  const isMac = process.platform === "darwin";
-  await page.keyboard.press(`${isMac ? "Meta" : "Control"}+A`);
+async function replaceAndRun(page: Page, name: string, source: string) {
+  const cell = await scrollToVisible(page, `your_${name} = keep_copy(`);
+  await cell.locator(".cm-content").first().click();
+  await page.keyboard.press(`${MOD}+A`);
   await page.keyboard.press("Backspace");
-  await page.keyboard.insertText(solution);
+  await page.keyboard.insertText(source);
   await page.keyboard.press("Shift+Enter");
-  await page.waitForTimeout(600);
+  return cell;
 }
 
-async function runCell(page: Page, anchorText: string) {
-  const target = await scrollToVisible(page, anchorText);
-  const editor = target.locator(".cm-content").first();
-  await editor.click();
-  await page.waitForTimeout(150);
-  await page.keyboard.press("Shift+Enter");
-  await page.waitForTimeout(1_500);
-}
+test("untouched template: Run All gives no errors, and no starter passes as repaired", async ({ page }) => {
+  await open(page);
+  await runAllCells(page);
 
-async function runCellReturning(page: Page, anchorText: string) {
-  const target = await scrollToVisible(page, anchorText);
-  const editor = target.locator(".cm-content").first();
-  await editor.click();
-  await page.waitForTimeout(150);
-  await page.keyboard.press("Shift+Enter");
-  await page.waitForTimeout(2_000);
-  return target;
-}
-
-// Click the single-choice radio option whose own text is `correctText` --
-// never by position, since every question's displayed order is
-// reproducibly shuffled per question.
-async function answerSingleChoice(page: Page, promptAnchor: string, optionText: string) {
-  const q = await scrollToVisible(page, promptAnchor, ".jp-OutputArea-output");
-  const label = q.locator(".widget-radio-box label", { hasText: optionText });
-  await expect(label).toBeVisible({ timeout: 5_000 });
-  await label.click();
-  await q.locator("button", { hasText: "Check" }).click();
-  await page.waitForTimeout(400);
-  return q;
-}
-
-const Q1_PROMPT = "What information actually crossed the train/validation boundary?";
-const Q1_CORRECT = "The mean and standard deviation used to rescale every predictor";
-const Q2_PROMPT = "What would you need, that you would not actually have, to run that";
-const Q2_CORRECT = "The new participant's own age -- the exact value the model is supposed to predict";
-const Q3_PROMPT = "Why is training MSE a poor way to choose among model settings";
-const Q3_CORRECT = "Training MSE can always be driven toward zero by making the model more flexible";
-const Q4_PROMPT = "what does this comparison actually show?";
-const Q4_CORRECT = "A depth chosen for its training performance can genuinely generalize worse";
-const Q5_PROMPT = "Based on the confusion matrix above, which of the following statements are true?";
-const Q5_CORRECT = [
-  "Sensitivity (recall for the positive class) is 0.0",
-  "Specificity is 1.0 -- every true negative was correctly identified as negative.",
-  "Precision is undefined here, because the classifier never predicted the positive class",
-  "A classifier that always predicts the majority class can still report high plain accuracy",
-];
-const Q5_WRONG = "Because accuracy is 95%, at least one of the 5 positive cases must have been caught.";
-const Q6_PROMPT = "What let it do that?";
-const Q6_CORRECT = "most validation rows had another row from the SAME participant sitting in the training set";
-const Q7_PROMPT = "At which point did the test set stop being an untouched, one-time evaluation";
-const Q7_CORRECT = "As soon as its score was computed for more than one candidate setting";
-
-test.describe("Exercise 12 — JupyterLite notebook, untouched template", () => {
-  test("Run All Cells: no error cells, data loads, both widgets render, and every blank's check cell shows guidance", async ({
-    page,
-  }) => {
-    await page.goto(NOTEBOOK_URL, { waitUntil: "load" });
-    await expect(page.locator("text=Python (Pyodide)")).toBeVisible({ timeout: 20_000 });
-    await runAllCells(page);
-
-    expect(await page.locator(".jp-mod-error").count()).toBe(0);
-
-    await scrollWindowed(page, 0.05);
-    await expect(page.locator("body")).toContainText("360 cortical-thickness predictors", { timeout: 5_000 });
-
-    for (const anchor of [
-      "define scaler_honest above first",
-      "define honest_pca_r2 above first",
-      "define tree_val_results and depth_by_val_mse above first",
-      "define group_overlap and group_val_r2 above first",
-    ]) {
-      const cell = await scrollToVisible(page, anchor);
-      await expect(cell.locator(".jp-OutputArea-output").last()).toContainText("Not complete yet");
+  const seen = new Set<string>();
+  let errors = 0;
+  let text = "";
+  for (let f = 0; f <= 1.001; f += 0.02) {
+    await scrollWindowed(page, f);
+    errors += await page.locator(".jp-mod-error, [data-mime-type='application/vnd.jupyter.stderr']").count();
+    text += await page.locator(".jp-Notebook").innerText();
+    for (const h of await page.locator(".jp-RenderedMarkdown :is(h1,h2,h3,h4)").allInnerTexts()) {
+      seen.add(h.replace(/¶\s*$/, "").trim());
     }
+  }
+  expect(errors).toBe(0);
+  for (const heading of [
+    "Exercise 12: Common Mistakes and Pitfalls",
+    "1. Leaky Pipelines",
+    "1.1.1 Fitting a scaler on training and validation rows",
+    "1.1.2 Fitting PCA on training and validation rows",
+    "1.1.3 Selecting features before cross-validation",
+    "1.2.1 Including y directly in X",
+    "1.2.2 Including y before PCA",
+    "1.3.1 Selecting tree depth by training MSE",
+    "1.3.2 Test-set peeking",
+    "1.3.3 Reporting the winning CV score as final performance",
+    "1.4 Participant leakage and the wrong split for the question",
+    "2. Ignoring Feature Scale",
+    "Closing",
+  ]) {
+    expect([...seen]).toContain(heading);
+  }
+  expect(text).toContain("Your version is not verified yet");
+  expect(text).not.toContain("Repair verified");
+  for (const gone of ["majority", "Balanced accuracy", "Confusion matrix", "A High-Accuracy Classifier"]) {
+    expect(text).not.toContain(gone);
+  }
 
-    // Both native widgets render and produce a live text summary even
-    // though every blank above/around them was left untouched.
-    await expect(page.locator("body")).toContainText("pipeline=contaminated");
-    await expect(page.locator("body")).toContainText("rule=train");
-
-    // Case 4 and Case 6's supplied (non-blank) demos always work.
-    await expect(page.locator("body")).toContainText("Balanced accuracy: 0.500");
-    await expect(page.locator("body")).toContainText("Best alpha found: 10");
-  });
-
-  test("stays usable at a 390px viewport, and every widget control label stays fully readable", async ({ page }) => {
-    await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(NOTEBOOK_URL, { waitUntil: "load" });
-    await page.waitForTimeout(4000);
-
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
-    );
-    expect(overflow).toBeLessThanOrEqual(2);
-
-    await runAllCells(page);
-    for (const anchor of ["_widget2_toggle = widgets.Dropdown", "_widget3_toggle = widgets.Dropdown"]) {
-      const cell = await scrollToVisible(page, anchor);
-      const labels = cell.locator(".widget-controls-row .widget-label");
-      const count = await labels.count();
-      expect(count).toBeGreaterThan(0);
-      const boxes: { left: number; right: number; top: number; bottom: number }[] = [];
-      for (let i = 0; i < count; i++) {
-        const label = labels.nth(i);
-        const notClipped = await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 2);
-        expect(notClipped).toBe(true);
-        const box = await label.boundingBox();
-        if (box) boxes.push({ left: box.x, right: box.x + box.width, top: box.y, bottom: box.y + box.height });
-      }
-      for (let i = 0; i < boxes.length; i++) {
-        for (let j = i + 1; j < boxes.length; j++) {
-          const a = boxes[i]!;
-          const b = boxes[j]!;
-          const overlapsX = a.left < b.right && b.left < a.right;
-          const overlapsY = a.top < b.bottom && b.top < a.bottom;
-          expect(overlapsX && overlapsY).toBe(false);
-        }
-      }
-    }
-  });
-
-  test("reset restores the template and Back returns to Contents", async ({ page }) => {
-    await page.goto(NOTEBOOK_URL, { waitUntil: "load" });
-    await page.waitForTimeout(3000);
-
-    await page.click("text=Reset from course template");
-    await page.waitForTimeout(800);
-    await page.locator(".jp-Dialog-button", { hasText: "Reset" }).first().click();
-    await page.waitForTimeout(2000);
-
-    await scrollWindowed(page, 0);
-    await page.click("text=Back to course contents");
-    await page.waitForTimeout(1000);
-    expect(page.url()).toContain("contents.html");
-  });
+  // The first ten rows: P01 in A-H, then P02 in A and B.
+  const trials = await scrollToVisible(page, "trials.head(10)");
+  const rows = await trials.locator("tbody tr").evaluateAll((trs) =>
+    trs.map((tr) => [...tr.querySelectorAll("td")].slice(0, 2).map((td) => td.textContent!.trim()).join("")),
+  );
+  expect(rows).toEqual(["P01A", "P01B", "P01C", "P01D", "P01E", "P01F", "P01G", "P01H", "P02A", "P02B"]);
 });
 
-test.describe("Exercise 12 — JupyterLite notebook, teacher-completed path", () => {
-  test("filling in all four blanks reproduces the established results, both widgets respond live, every checked question grades correctly after shuffling, and download contains the edits", async ({
-    page,
-  }) => {
-    test.setTimeout(600_000);
-    await page.goto(NOTEBOOK_URL, { waitUntil: "load" });
-    await expect(page.locator("text=Python (Pyodide)")).toBeVisible({ timeout: 20_000 });
-    await runAllCells(page);
+test("activities respond at their extremes without accumulating plots", async ({ page }) => {
+  await open(page);
+  await runAllCells(page);
 
-    // Case 1: honest StandardScaler.
-    await fillBlank(
-      page,
-      "scaler_honest = None",
-      "scaler_honest = None\n" +
-        "from sklearn.pipeline import Pipeline\n" +
-        "scaler_honest = StandardScaler().fit(X_train)\n" +
-        "honest_pipeline = Pipeline([('scale', StandardScaler()), ('model', LinearRegression())]).fit(X_train, y_train)\n" +
-        "print(scaler_honest.mean_[0])",
-    );
-    await page.waitForTimeout(3_000);
-    await runCell(page, "X_train.mean(axis=0)");
-    let check = await scrollToVisible(page, "Looks good: scaler_honest's learned mean");
-    await expect(check.locator(".jp-OutputArea-output").last()).toContainText("Looks good");
-
-    // Case 2: honest predictor-only PCA (standardize, fit PCA, both on
-    // training rows only -- no y anywhere in this path).
-    await fillBlank(
-      page,
-      "honest_pca_r2 = None",
-      "honest_pca_r2 = None\n" +
-        "predictor_only_cols = np.column_stack([x1, x2])\n" +
-        "honest_scaler = StandardScaler().fit(predictor_only_cols[case2_train_idx])\n" +
-        "pca_honest = PCA(n_components=1, random_state=0).fit(honest_scaler.transform(predictor_only_cols[case2_train_idx]))\n" +
-        "honest_scores_train = pca_honest.transform(honest_scaler.transform(predictor_only_cols[case2_train_idx])).ravel()\n" +
-        "honest_scores_val = pca_honest.transform(honest_scaler.transform(predictor_only_cols[case2_val_idx])).ravel()\n" +
-        "honest_model = LinearRegression().fit(honest_scores_train.reshape(-1, 1), case2_y[case2_train_idx])\n" +
-        "honest_pred_val = honest_model.predict(honest_scores_val.reshape(-1, 1))\n" +
-        "honest_pca_r2 = r2_score(case2_y[case2_val_idx], honest_pred_val)\n" +
-        "print(honest_pca_r2)",
-    );
-    await page.waitForTimeout(3_000);
-    await runCell(page, "EXPECTED_HONEST_R2 = ");
-    check = await scrollToVisible(page, "Looks good: your honest R2 is close");
-    await expect(check.locator(".jp-OutputArea-output").last()).toContainText("Looks good");
-
-    // Re-run widget 1 now that both paths exist and confirm the toggle
-    // visibly changes the live text summary.
-    const WIDGET1_ANCHOR = "_widget2_toggle = widgets.Dropdown";
-    await runCellReturning(page, WIDGET1_ANCHOR);
-    await page.waitForTimeout(1_000);
-    await expect(page.locator("body")).toContainText("pipeline=contaminated", { timeout: 5_000 });
-    let widget1 = await scrollToVisible(page, WIDGET1_ANCHOR);
-    await widget1.locator("select").first().selectOption({ index: 1 }, { timeout: 15_000 }); // honest
-    await page.waitForTimeout(1_000);
-    await expect(page.locator("body")).toContainText("pipeline=honest", { timeout: 5_000 });
-    widget1 = await scrollToVisible(page, WIDGET1_ANCHOR);
-    const widget1Img = widget1.locator("img").last();
-    await expect(widget1Img).toBeVisible({ timeout: 5_000 });
-
-    // Case 3: honest validation-MSE tree selection.
-    await fillBlank(
-      page,
-      "tree_val_results = []",
-      "tree_val_results = []\n" +
-        "for depth in TREE_DEPTH_GRID:\n" +
-        "    model = tree_fits[depth]['model']\n" +
-        "    val_mse = mean_squared_error(y_val, model.predict(X_val))\n" +
-        "    tree_val_results.append({'depth': depth, 'train_mse': tree_fits[depth]['train_mse'], 'val_mse': val_mse})\n" +
-        "depth_by_val_mse = min(tree_val_results, key=lambda r: r['val_mse'])['depth']\n" +
-        "print(depth_by_val_mse)",
-    );
-    await page.waitForTimeout(3_000);
-    await runCell(page, "EXPECTED_VAL_MSE = ");
-    check = await scrollToVisible(page, "Looks good: your validation MSE values match");
-    await expect(check.locator(".jp-OutputArea-output").last()).toContainText("Looks good");
-
-    // The consequence cell does not re-run just because the blank above it
-    // changed (no notebook cascades) -- it already ran once during the
-    // initial Run All Cells, while tree_val_results/depth_by_val_mse were
-    // still empty, and printed "Not complete yet" then. Re-run it now that
-    // the blank is complete, then check its own (now-populated) output.
-    await runCell(page, "test_mse_by_train_choice = mean_squared_error");
-    const consequence = await scrollToVisible(page, "chosen using a score that rewards memorization", ".jp-OutputArea-output");
-    await expect(consequence).toContainText("chosen using a held-out score");
-
-    // Re-run widget 2 and confirm the toggle visibly changes the chosen
-    // depth reported in the live text summary.
-    const WIDGET2_ANCHOR = "_widget3_toggle = widgets.Dropdown";
-    await runCellReturning(page, WIDGET2_ANCHOR);
-    await page.waitForTimeout(1_000);
-    await expect(page.locator("body")).toContainText("rule=train  chosen_depth=None", { timeout: 5_000 });
-    let widget2 = await scrollToVisible(page, WIDGET2_ANCHOR);
-    await widget2.locator("select").first().selectOption({ index: 1 }, { timeout: 15_000 }); // validation
-    await page.waitForTimeout(1_000);
-    await expect(page.locator("body")).toContainText("rule=val  chosen_depth=5", { timeout: 5_000 });
-    widget2 = await scrollToVisible(page, WIDGET2_ANCHOR);
-    const widget2Img = widget2.locator("img").last();
-    await expect(widget2Img).toBeVisible({ timeout: 5_000 });
-
-    // Case 5: honest GroupShuffleSplit.
-    await fillBlank(
-      page,
-      "group_overlap = None",
-      "group_overlap = None\n" +
-        "group_val_r2 = None\n" +
-        "gss = GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=42)\n" +
-        "group_train_idx, group_val_idx = next(gss.split(case5_X, case5_y, groups=case5_participant_id))\n" +
-        "group_overlap = len(set(case5_participant_id[group_train_idx]) & set(case5_participant_id[group_val_idx]))\n" +
-        "group_model = KNeighborsRegressor(n_neighbors=1).fit(case5_X[group_train_idx], case5_y[group_train_idx])\n" +
-        "group_pred = group_model.predict(case5_X[group_val_idx])\n" +
-        "group_val_r2 = r2_score(case5_y[group_val_idx], group_pred)\n" +
-        "print(group_overlap, group_val_r2)",
-    );
-    await page.waitForTimeout(3_000);
-    await runCell(page, "EXPECTED_GROUP_R2 = ");
-    check = await scrollToVisible(page, "Looks good: participant overlap is 0");
-    await expect(check.locator(".jp-OutputArea-output").last()).toContainText("Looks good");
-
-    // Every single-choice checked question: correct feedback, selected by
-    // option TEXT (never position -- every question is shuffled).
-    for (const [prompt, correct] of [
-      [Q1_PROMPT, Q1_CORRECT],
-      [Q2_PROMPT, Q2_CORRECT],
-      [Q3_PROMPT, Q3_CORRECT],
-      [Q4_PROMPT, Q4_CORRECT],
-      [Q6_PROMPT, Q6_CORRECT],
-      [Q7_PROMPT, Q7_CORRECT],
-    ] as const) {
-      const q = await answerSingleChoice(page, prompt, correct);
-      await expect(q.locator("text=/^Correct/")).toBeVisible();
-      expect(await q.innerText()).not.toContain("correct_index");
+  // [activity call, text at the left end of its first slider, text at the right end]
+  for (const [call, first, last] of [
+    ["explore_scaler()", "spread shift=1:", "spread shift=8:"],
+    ["explore_selection()", "10 voxels available, 10 selected", "10,000 voxels available, 20 selected"],
+    ["explore_alpha()", "1 candidate(s)", "17 candidate(s)"],
+    ["explore_scaling()", "noise multiplier=1:", "noise multiplier=1000:"],
+    ["explore_splits()", "participant effect SD=0 ms", "participant effect SD=80 ms"],
+  ] as const) {
+    const cell = await scrollToVisible(page, call);
+    const handle = cell.locator(".noUi-handle").first();
+    for (const [key, expected] of [["Home", first], ["End", last]] as const) {
+      await handle.focus();
+      await handle.press(key);
+      await expect(cell).toContainText(expected, { timeout: 30_000 });
+      await expect(cell.locator("img")).toHaveCount(1);
     }
+  }
 
-    // The multiselect question: select exactly the four true statements.
-    const mq = await scrollToVisible(page, Q5_PROMPT, ".jp-OutputArea-output");
-    for (const statementText of Q5_CORRECT) {
-      await mq.locator(".widget-checkbox label", { hasText: statementText }).click();
+  const splits = await scrollToVisible(page, "explore_splits()");
+  await expect(splits).toContainText("This split answers a different question.");
+  await splits.locator("select").nth(1).selectOption({ label: "Whole participants held out" });
+  await expect(splits).toContainText("This split matches the question.", { timeout: 30_000 });
+});
+
+test("stays usable at a 390px viewport, with readable control labels", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open(page);
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(overflow).toBeLessThanOrEqual(2);
+  await runAllCells(page);
+  for (const call of ["explore_tree()", "explore_splits()"]) {
+    const cell = await scrollToVisible(page, call);
+    const labels = cell.locator(".widget-controls-row .widget-label");
+    expect(await labels.count()).toBeGreaterThan(0);
+    for (const label of await labels.all()) {
+      expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 2)).toBe(true);
     }
-    await mq.locator("button", { hasText: "Check answers" }).click();
-    await page.waitForTimeout(400);
-    await expect(mq.locator("text=/^Correct/")).toBeVisible();
-    expect(await mq.innerText()).not.toContain("correct_indices");
+  }
+});
 
-    // One question, deliberately answered wrong: incorrect feedback, no
-    // "Correct" text, no visible answer key.
-    const wrongQ = await answerSingleChoice(page, Q1_PROMPT, "Nothing meaningful crossed the boundary");
-    await expect(wrongQ.locator("text=/^Not quite/")).toBeVisible();
+test("every repair verifies in place, questions grade, and the download keeps the work until a reset", async ({ page }) => {
+  await open(page);
+  await runAllCells(page);
 
-    // One multiselect question, deliberately partially wrong: sensible
-    // partial feedback, still no visible answer key.
-    const partialQ = await scrollToVisible(page, Q5_PROMPT, ".jp-OutputArea-output");
-    await partialQ.locator(".widget-checkbox label", { hasText: Q5_WRONG }).click();
-    await partialQ.locator("button", { hasText: "Check answers" }).click();
-    await page.waitForTimeout(400);
-    await expect(partialQ.locator("text=/true statements selected/")).toBeVisible();
-    expect(await partialQ.innerText()).not.toContain("correct_indices");
+  expect(repairs).toHaveLength(11);
+  for (const { name, source } of repairs) {
+    const cell = await replaceAndRun(page, name, source);
+    await expect(cell, name).toContainText("Repair verified", { timeout: 60_000 });
+    await expect(cell.locator(".jp-mod-error"), name).toHaveCount(0);
+  }
 
-    // Edit the written-answer cell and confirm the edit renders back and
-    // is saved with the rest of the notebook.
-    const WRITTEN_ANSWER_ANCHOR = "Looking back across all six cases";
-    const MY_ANSWER = "My answer: I will refit preprocessing inside a Pipeline from now on.";
-    const answerCell = await scrollToVisible(page, WRITTEN_ANSWER_ANCHOR, ".jp-MarkdownCell");
-    await answerCell.dblclick();
-    await page.waitForTimeout(300);
-    const answerEditor = answerCell.locator(".cm-content").first();
-    await answerEditor.click();
-    const isMac = process.platform === "darwin";
-    await page.keyboard.press(`${isMac ? "Meta" : "Control"}+End`);
-    await page.keyboard.insertText(`\n\n${MY_ANSWER}`);
-    await page.keyboard.press("Shift+Enter");
-    await page.waitForTimeout(600);
-    const renderedAnswer = await scrollToVisible(page, WRITTEN_ANSWER_ANCHOR, ".jp-MarkdownCell");
-    await expect(renderedAnswer).toContainText(MY_ANSWER);
+  const answer = async (prompt: string, option: string) => {
+    const q = await scrollToVisible(page, prompt, ".jp-OutputArea-output");
+    await q.locator(".widget-radio-box label", { hasText: option }).click();
+    await q.locator("button", { hasText: "Check answer" }).click();
+    return q;
+  };
+  const prompt = "Which rows should be held out?";
+  let q = await answer(`FAMILIAR conditions? ${prompt}`, "Random participant-condition cells");
+  await expect(q).toContainText("Not quite");
+  q = await answer(`FAMILIAR conditions? ${prompt}`, "All rows of some participants");
+  await expect(q).toContainText("Correct: no test participant");
+  const multi = await scrollToVisible(page, "Which statements about the scale experiment are true?", ".jp-OutputArea-output");
+  for (const statement of ["KNN became worse", "The linear regression predictions stayed", "The decision tree was almost unaffected"]) {
+    await multi.locator(".widget-checkbox label", { hasText: statement }).click();
+  }
+  await multi.locator("button", { hasText: "Check answers" }).click();
+  await expect(multi).toContainText("Correct: distances depend on units");
 
-    // Download contains the completed work, including the written answer.
-    const downloadDir = fs.mkdtempSync(path.join(os.tmpdir(), "wp57-e2e-"));
-    const [download] = await Promise.all([
-      page.waitForEvent("download"),
-      page.click("text=Download my notebook"),
-    ]);
-    const savePath = path.join(downloadDir, "exercise_12.ipynb");
-    await download.saveAs(savePath);
-    const downloaded = fs.readFileSync(savePath, "utf8");
-    expect(downloaded).not.toContain("# YOUR CODE HERE\\n# Hint: fit a fresh StandardScaler");
-    expect(downloaded).toContain("group_val_r2 = r2_score(case5_y[group_val_idx], group_pred)");
-    expect(downloaded).toContain(MY_ANSWER);
-  });
+  const mine = "My answer: I will write down the prediction question before I split.";
+  const reflection = await scrollToVisible(page, "add to your own workflow", ".jp-MarkdownCell");
+  await reflection.dblclick();
+  await reflection.locator(".cm-content").first().click();
+  await page.keyboard.press(`${MOD}+End`);
+  await page.keyboard.insertText(`\n\n${mine}`);
+  await page.keyboard.press("Shift+Enter");
+
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("text=Download my notebook")]);
+  const saved = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "exercise-12-")), "exercise_12.ipynb");
+  await download.saveAs(saved);
+  const sources = readCells(saved).map((c) => (c.source as string).trim());
+  for (const { source } of repairs) expect(sources).toContain(source);
+  expect(sources.some((source) => source.includes(mine))).toBe(true);
+
+  await page.click("text=Reset from course template");
+  await page.locator(".jp-Dialog-button", { hasText: "Reset" }).first().click();
+  await page.waitForTimeout(2_000);
+  const restored = await scrollToVisible(page, "your_scaler = keep_copy(");
+  await expect(restored).toContainText("YOUR CODE HERE — repair the marked line(s)");
+  await page.click("text=Back to course contents");
+  await page.waitForURL(/contents\.html/);
 });
