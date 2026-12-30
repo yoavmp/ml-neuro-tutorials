@@ -4,7 +4,8 @@
 The student notebook must draw a correct reference before a repair is done,
 without containing the solution. This script runs the reference notebook's own
 visible cells (same data files, rows, and settings) and stores only the
-resulting numbers in ``exercise_12_reference_results.json``.
+resulting numbers in ``exercise_12_reference_results.json``. It also stores
+the slider results of the three unedited mistakes in Section 1.1.
 
 Modes:
   --write   run the repaired code and store its results.
@@ -57,16 +58,21 @@ def compute() -> dict:
                 exec(source, ns)
     finally:
         os.chdir(old)
+    split_names = ("scaler", "pca", "selection")
+
+    def by_size(prefix: str) -> dict:
+        return {name: {str(n): _round(ns[f"{prefix}_{name}"].mse(n)) for n in ns["PARTICIPANT_COUNTS"]} for name in split_names}
+
     return {
-        "scaler": {str(k): _round(v) for k, v in ns["your_scaler"]["mse"].items()},
-        "pca": {str(k): _round(v[-1]) for k, v in ns["your_pca"].items()},
-        "selection": {str(k): _round(v[-1]) for k, v in ns["your_selection"].items()},
-        "target_column": _round(ns["your_target_column"]["predicted_age"]),
-        "target_pca": _round(ns["your_target_pca"]["predicted_age"]),
-        "tree": {"selected_depth": ns["your_tree"]["selected_depth"], "predicted_age": _round(ns["your_tree"]["predicted_age"])},
-        "alpha": {k: _round(ns["your_alpha"][k]) for k in ("reported_mse", "audit_mse")},
-        "winning_cv": _round(ns["your_winning_cv"]["reported_mse"]),
-        "scaling": {str(k): {name: round(float(mse), 3) for name, (_, mse) in v.items()} for k, v in ns["your_scaling"].items()},
+        "mistake_baseline": by_size("mistake"),
+        "correct_reference": {
+            **by_size("your"),
+            "target_column": _round(ns["your_target_column"]["predicted_age"]),
+            "target_pca": _round(ns["your_target_pca"]["predicted_age"]),
+            "tree": {"selected_depth": ns["your_tree"]["selected_depth"], "predicted_age": _round(ns["your_tree"]["predicted_age"])},
+            "alpha": {k: _round(ns["your_alpha"][k]) for k in ("reported_mse", "audit_mse")},
+            "scaling": {str(k): {name: round(float(mse), 3) for name, (_, mse) in v.items()} for k, v in ns["your_scaling"].items()},
+        },
     }
 
 
@@ -95,12 +101,12 @@ def main() -> None:
     group.add_argument("--write", action="store_true")
     group.add_argument("--check", action="store_true")
     if parser.parse_args().write:
-        gen.RESULTS_PATH.write_text(json.dumps({**fingerprint(), "results": compute()}, separators=(",", ":")).replace('],"', '],\n"') + "\n")
+        gen.RESULTS_PATH.write_text(json.dumps({**fingerprint(), **compute()}, separators=(",", ":")).replace('],"', '],\n"') + "\n")
         print(f"wrote {gen.RESULTS_PATH.relative_to(REPO_ROOT)}")
         return
     stored = json.loads(gen.RESULTS_PATH.read_text())
     problems = [f"{key} is out of date" for key, value in fingerprint().items() if stored[key] != value]
-    problems += differences(stored["results"], compute())
+    problems += differences({k: stored[k] for k in ("mistake_baseline", "correct_reference")}, compute())
     if problems:
         raise SystemExit("Exercise 12 reference results check failed (run --write):\n- " + "\n- ".join(problems))
     print("OK: reference results reproduce")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate Exercise 12's JupyterLite template, portable copy, and reference.
 
-"Common Mistakes and Pitfalls" (WP75): nine mistakes on the course ABIDE data,
+"Common Mistakes and Pitfalls" (WP76): eight mistakes on the course ABIDE data,
 all predicting age. Every example follows one pattern:
 
   1. a runnable incorrect example with the offending line marked in place;
@@ -18,10 +18,12 @@ The collapsed setup cell embeds:
   scripts/exercise_12_reference_results.json      results of the repaired code,
       computed by scripts/generate_exercise_12_reference_results.py. They are
       shown, labeled, only while a repair is unverified. The student copy holds
-      these numbers instead of the solution code.
+      these numbers instead of the solution code. The file also stores the slider
+      results of the unedited mistakes, so that sliders respond at once.
 
-Every split uses seed 12 (the exercise number). Seeds, sample sizes, candidate
-lists, and the cortical subset were fixed before any result was looked at.
+Section 1.1 scores each mistake in 100 random splits (seeds 12 to 111) of eight
+sample sizes; every other split uses seed 12, the exercise number. The settings
+come from the specification and were not tuned to the results.
 
 Outputs:
   book/lite/files/exercise_12.ipynb                    (--student, JupyterLite)
@@ -56,7 +58,7 @@ PORTABLE_PATH = REPO_ROOT / "book" / "downloads" / "chapter_12" / "exercise_12_p
 LITE_FILES_PORTABLE_COPY_PATH = REPO_ROOT / "book" / "lite" / "files" / "exercise_12_portable.ipynb"
 REFERENCE_PATH = REPO_ROOT / "scripts" / "reference_notebooks" / "exercise_12_reference.ipynb"
 
-TEMPLATE_VERSION = 3
+TEMPLATE_VERSION = 4
 
 KERNELSPEC = {
     "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
@@ -98,7 +100,7 @@ class Repair:
 
     @property
     def tag(self) -> str:
-        return f"wp75-repair-{self.name}"
+        return f"wp76-repair-{self.name}"
 
     def _editable(self, block: str) -> str:
         return f"{block}\n\nyour_{self.name} = {self.result}\ncompare_{self.name}(mistake_{self.name}, your_{self.name})"
@@ -151,8 +153,14 @@ if sys.platform == "emscripten":
 
     await micropip.install(["ipywidgets"])
 
+if "google.colab" in sys.modules:
+    # Colab draws ipywidgets through its own widget manager once this is on.
+    from google.colab import output as _colab_output
+
+    _colab_output.enable_custom_widget_manager()
+
 import ipywidgets as widgets
-from IPython.display import HTML, display
+from IPython.display import HTML, Image, display
 '''.strip()
 
 SETUP_QUESTIONS = '''
@@ -246,33 +254,33 @@ _QUESTIONS = {
         prompt="The scaler never saw anyone's age. Why is fitting it on the validation rows still a mistake?",
         options=[
             "Its mean and SD depend on the participants who later score the model, so the evaluation is no longer separate.",
-            "It is not a mistake, because only the outcome can leak.",
+            "It is not a mistake, because the scores of both versions are similar.",
             "The validation ages were copied into the training rows.",
         ],
         correct_index=0,
-        feedback_correct="Correct: any step that learns from data belongs to the training rows, even when the resulting change in MSE is small.",
+        feedback_correct="Correct: any step that learns from data belongs to the training rows, whether the MSE goes down, goes up, or stays the same.",
     ),
     "q-pca": dict(
         shuffle_seed=4,
-        prompt="Which rows may PCA use when it learns its components?",
+        prompt="With 20 participants, the points spread far above and below zero. What does this spread tell us?",
         options=[
-            "Only the training rows. The validation rows are transformed with components that are already fixed.",
-            "All rows, because PCA does not use age.",
-            "Only the validation rows, because they are the ones being scored.",
+            "The leaky PCA changes the score a lot, but in both directions. A wide spread alone does not mean that the mistake looks better on average.",
+            "The leaky version is always too optimistic, because every point away from zero favors it.",
+            "PCA did not leak, because some points are above zero.",
         ],
         correct_index=0,
-        feedback_correct="Correct: split first, fit PCA on the training rows, and then only transform the validation rows.",
+        feedback_correct="Correct: the distance from zero shows how much a score changed, and the average shows in which direction. The leak is there in both cases.",
     ),
     "q-selection": dict(
         shuffle_seed=9,
-        prompt="Which information did the incorrect ranking use that a fair evaluation must hide?",
+        prompt="In small samples, most points fall below zero here. Why does this mistake tend to look better than it should?",
         options=[
-            "The ages of the validation participants.",
-            "The cortical thickness of the training participants.",
-            "The number of features that were kept.",
+            "Features were chosen partly because they match the validation ages, and those same ages then score the model.",
+            "Smaller samples always give a lower MSE.",
+            "The incorrect version kept more features than the correct one.",
         ],
         correct_index=0,
-        feedback_correct="Correct: features were chosen partly because they match the ages that later score the model.",
+        feedback_correct="Correct: this mistake uses the outcome itself, so it can favor its own score. With more participants, both rankings become similar.",
     ),
     "q-target-column": dict(
         shuffle_seed=3,
@@ -318,17 +326,6 @@ _QUESTIONS = {
         correct_index=0,
         feedback_correct="Correct: a score that guides a choice is part of model selection. The chosen model may still be good, but its reported score is no longer independent.",
     ),
-    "q-winning-cv": dict(
-        shuffle_seed=11,
-        prompt="The test participants were never touched here. Why can the winning CV score still be too optimistic?",
-        options=[
-            "The winner is partly the candidate that was luckiest in these folds, and its score includes that luck.",
-            "Cross-validation always trains on the validation fold.",
-            "The scaler was fitted outside the folds.",
-        ],
-        correct_index=0,
-        feedback_correct="Correct: the best of several noisy scores tends to be a lucky one. Participants who played no part in the choice give a fair report.",
-    ),
     "q-scaling": dict(
         shuffle_seed=18,
         prompt="Which models changed after standardization, and why?",
@@ -367,11 +364,17 @@ def _embedded(path: Path) -> str:
 
 
 def _results_literal() -> str:
-    results = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))["results"]
+    stored = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
+
+    def literal(name: str) -> str:
+        return f'{name} = json.loads("""' + json.dumps(stored.get(name.lower(), {}), separators=(",", ":")).replace('],"', '],\n"') + '""")'
+
     return (
         "# Results of the correct version of each example, computed in advance on\n"
         "# the same ABIDE participants. Shown only until your own repair is verified.\n"
-        'CORRECT_REFERENCE = json.loads("""' + json.dumps(results, separators=(",", ":")).replace('],"', '],\n"') + '""")'
+        + literal("CORRECT_REFERENCE")
+        + "\n\n# Slider results of the unedited mistakes in Section 1.1, computed in advance.\n"
+        + literal("MISTAKE_BASELINE")
     )
 
 
@@ -383,7 +386,7 @@ def _columns_literal() -> str:
 
 def _setup_cell(mode: str) -> dict:
     parts = [SETUP_IMPORTS, SETUP_QUESTIONS, _results_literal(), _columns_literal(), _embedded(DISPLAY_PATH)]
-    return code("\n\n\n".join(parts), "wp75-000-setup", hidden=True)
+    return code("\n\n\n".join(parts), "wp76-000-setup", hidden=True)
 
 
 def _question(question_id: str, cell_id: str) -> list[dict]:
@@ -414,12 +417,12 @@ mistake. {hint.strip()}
 
 def _opening(mode: str) -> list:
     return [
-        md("# Exercise 12: Common Mistakes and Pitfalls", "wp75-001-title"),
+        md("# Exercise 12: Common Mistakes and Pitfalls", "wp76-001-title"),
         md(
             """
-> **Every mistake here runs successfully and can produce a plausible score. We will predict age from ABIDE and change one decision at a time.**
+> **Every mistake here runs successfully and can produce a plausible score.** We'll predict age from ABIDE and see how three preprocessing mistakes affect smaller samples of the same cohort. Move the participant slider to see how much the result changes across splits.
 """,
-            "wp75-002-callout",
+            "wp76-002-callout",
         ),
         md(
             """
@@ -428,10 +431,10 @@ def _opening(mode: str) -> list:
 1. **Leaky pipelines:** preprocessing leakage, target leakage, and model selection mistakes
 2. **Ignoring feature scales**
 
-For each mistake:
+All eight examples predict age from real ABIDE data. For each mistake:
 
 1. Run the incorrect example. The offending line is marked `# ⚠ MISTAKE`.
-2. In the copy below it, overwrite only the marked line(s) and run the cell again.
+2. Repair the copy below it and run the cell again. Sometimes the lines around the marked line must change too.
 3. Compare both versions in the graph, and answer one question.
 
 Until your repair is verified, the graph shows a **correct reference** that was
@@ -441,7 +444,7 @@ MSE as the mistake, or a worse one.
 
 **Prerequisites:** Exercises 2, 3, 5, 6, and 8.
 """,
-            "wp75-003-overview",
+            "wp76-003-overview",
         ),
         md(
             """
@@ -449,7 +452,7 @@ MSE as the mistake, or a worse one.
 
 This cell loads the questions, graphs, and checks. Click the `...` to see it.
 """,
-            "wp75-000a-run-first",
+            "wp76-000a-run-first",
         ),
         _setup_cell(mode),
         md(
@@ -460,7 +463,7 @@ Each row is one participant. We predict `AGE_AT_SCAN` in years from the
 thickness of 360 cortical regions (mm). All scores are **MSE in years²: lower
 is better**.
 """,
-            "wp75-010-data-label",
+            "wp76-010-data-label",
         ),
         code(
             """
@@ -472,7 +475,7 @@ import pandas as pd
 from sklearn.decomposition import PCA
 from sklearn.linear_model import LinearRegression, Ridge
 from sklearn.metrics import mean_squared_error
-from sklearn.model_selection import KFold, cross_val_score, train_test_split
+from sklearn.model_selection import train_test_split
 from sklearn.neighbors import KNeighborsRegressor
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
@@ -483,18 +486,9 @@ cortical_columns = [column for column in abide.columns if column.startswith("fsC
 X = abide[cortical_columns].to_numpy()
 y = abide["AGE_AT_SCAN"].to_numpy()
 
-
-def random_splits(sizes, n_splits):
-    \"\"\"Draw separate groups of row numbers, without repeating a participant within a split.\"\"\"
-    rng = np.random.default_rng(12)
-    for _ in range(n_splits):
-        shuffled_rows = rng.permutation(len(abide))[: sum(sizes)]
-        yield np.split(shuffled_rows, np.cumsum(sizes)[:-1])
-
-
 print(f"{len(abide)} participants, {len(cortical_columns)} cortical features, ages {y.min():.1f} to {y.max():.1f} years")
 """,
-            "wp75-010-data",
+            "wp76-010-data",
         ),
     ]
 
@@ -504,74 +498,71 @@ print(f"{len(abide)} participants, {len(cortical_columns)} cortical features, ag
 SCALER = Repair(
     "scaler",
     """
-def knn_on_one_split(train_rows, validation_rows):
-    X_train, X_validation = X[train_rows], X[validation_rows]
-    y_train, y_validation = y[train_rows], y[validation_rows]
-
-    scaler = StandardScaler().fit(np.vstack([X_train, X_validation]))  # ⚠ MISTAKE — validation rows set the mean and SD
-    knn = KNeighborsRegressor(n_neighbors=5).fit(scaler.transform(X_train), y_train)
-    predicted_age = knn.predict(scaler.transform(X_validation))
-    return scaler, knn, mean_squared_error(y_validation, predicted_age)
-
-
-mse_by_size = {size: [knn_on_one_split(*split)[-1] for split in splits] for size, splits in splits_by_size.items()}
-print(f"50 training participants: mean validation MSE {np.mean(mse_by_size[50]):.2f} years²")
+def knn_on_one_split(X, y, cut):
+    X_scaled = StandardScaler().fit_transform(X)  # ⚠ MISTAKE — before the split
+    X_train, X_val = X_scaled[:cut], X_scaled[cut:]
+    y_train, y_val = y[:cut], y[cut:]
+    model = KNeighborsRegressor(n_neighbors=5).fit(X_train, y_train)
+    return mean_squared_error(y_val, model.predict(X_val))
 """,
-    "freeze(dict(function=knn_on_one_split, mse=mse_by_size))",
+    "freeze(run_100_splits(knn_on_one_split))",
     {
-        "scaler = StandardScaler().fit(np.vstack([X_train, X_validation]))  # ⚠ MISTAKE — validation rows set the mean and SD": "scaler = StandardScaler().fit(X_train)  # training rows only",
+        """    X_scaled = StandardScaler().fit_transform(X)  # ⚠ MISTAKE — before the split
+    X_train, X_val = X_scaled[:cut], X_scaled[cut:]
+    y_train, y_val = y[:cut], y[cut:]
+""": """    X_train, X_val = X[:cut], X[cut:]
+    y_train, y_val = y[:cut], y[cut:]
+    scaler = StandardScaler()
+    X_train = scaler.fit_transform(X_train)
+    X_val = scaler.transform(X_val)
+""",
     },
 )
 
 PCA_REPAIR = Repair(
     "pca",
     """
-def predict_age_with_pca(n_components):
-    pca = PCA(n_components=n_components, svd_solver="full")
-    component_scores = pca.fit_transform(X_train_val)  # ⚠ MISTAKE — PCA learns from every row
-    train_scores, validation_scores, train_ages, validation_ages = train_test_split(  # ⚠ MISTAKE — the split comes too late
-        component_scores, y_train_val, test_size=0.25, random_state=12
-    )
-    model = LinearRegression().fit(train_scores, train_ages)
-    return pca, model, model.predict(validation_scores)
-
-
-pca_results = {n_components: predict_age_with_pca(n_components) for n_components in component_counts}
-print(f"10 components: validation MSE {mean_squared_error(y_validation, pca_results[10][-1]):.2f} years²")
+def pca_regression_on_one_split(X_scaled, y, cut):
+    components = PCA(n_components=5, svd_solver="full").fit_transform(X_scaled)  # ⚠ MISTAKE — before the split
+    train_scores, val_scores = components[:cut], components[cut:]
+    y_train, y_val = y[:cut], y[cut:]
+    model = LinearRegression().fit(train_scores, y_train)
+    return mean_squared_error(y_val, model.predict(val_scores))
 """,
-    "freeze(pca_results)",
+    "freeze(run_100_splits(pca_regression_on_one_split, prepare=standardize))",
     {
-        """component_scores = pca.fit_transform(X_train_val)  # ⚠ MISTAKE — PCA learns from every row
-    train_scores, validation_scores, train_ages, validation_ages = train_test_split(  # ⚠ MISTAKE — the split comes too late
-        component_scores, y_train_val, test_size=0.25, random_state=12
-    )""": """raw_train, raw_validation, train_ages, validation_ages = train_test_split(
-        X_train_val, y_train_val, test_size=0.25, random_state=12
-    )
-    train_scores = pca.fit_transform(raw_train)
-    validation_scores = pca.transform(raw_validation)"""
+        """    components = PCA(n_components=5, svd_solver="full").fit_transform(X_scaled)  # ⚠ MISTAKE — before the split
+    train_scores, val_scores = components[:cut], components[cut:]
+""": """    X_train, X_val = X_scaled[:cut], X_scaled[cut:]
+    pca = PCA(n_components=5, svd_solver="full")
+    train_scores = pca.fit_transform(X_train)
+    val_scores = pca.transform(X_val)
+"""
     },
 )
 
 SELECTION = Repair(
     "selection",
     """
-def predict_age_with_top_features(top_percent):
-    correlations = X_train_val.corrwith(y_train_val).abs()  # ⚠ MISTAKE — validation ages influence the ranking
-    ranked_columns = correlations.dropna().sort_values(ascending=False, kind="stable").index
-    n_selected = math.ceil(len(cortical_columns) * top_percent / 100)
-    strongest = set(ranked_columns[:n_selected])
-    selected_columns = [column for column in cortical_columns if column in strongest]
-
-    model = make_pipeline(StandardScaler(), Ridge(alpha=10)).fit(X_train[selected_columns], y_train)
-    return correlations, selected_columns, model, model.predict(X_validation[selected_columns])
-
-
-selection_results = {top_percent: predict_age_with_top_features(top_percent) for top_percent in top_percents}
-print(f"Top 10% of features: validation MSE {mean_squared_error(y_validation, selection_results[10][-1]):.2f} years²")
+def ridge_on_one_split(X, y, cut):
+    selected = top_features(X, y, percent=10)  # ⚠ MISTAKE — before the split
+    X_selected = X[:, selected]
+    X_train, X_val = X_selected[:cut], X_selected[cut:]
+    y_train, y_val = y[:cut], y[cut:]
+    model = make_pipeline(StandardScaler(), Ridge(alpha=10)).fit(X_train, y_train)
+    return mean_squared_error(y_val, model.predict(X_val))
 """,
-    "freeze(selection_results)",
+    "freeze(run_100_splits(ridge_on_one_split))",
     {
-        "correlations = X_train_val.corrwith(y_train_val).abs()  # ⚠ MISTAKE — validation ages influence the ranking": "correlations = X_train.corrwith(y_train).abs()  # training rows only",
+        """    selected = top_features(X, y, percent=10)  # ⚠ MISTAKE — before the split
+    X_selected = X[:, selected]
+    X_train, X_val = X_selected[:cut], X_selected[cut:]
+    y_train, y_val = y[:cut], y[cut:]
+""": """    X_train, X_val = X[:cut], X[cut:]
+    y_train, y_val = y[:cut], y[cut:]
+    selected = top_features(X_train, y_train, percent=10)
+    X_train, X_val = X_train[:, selected], X_val[:, selected]
+""",
     },
 )
 
@@ -587,97 +578,138 @@ for a new participant.
 
 ### 1.1 Preprocessing leakage
 
+**How much does a preprocessing mistake change the score, and does the sample
+size matter?** The next three examples share one experiment:
+
+- We shuffle the ABIDE cohort and take the first *n* participants. The first 80% of them are for training, and the rest are for validation.
+- *n* counts training **and** validation participants together.
+- We repeat this 100 times. Both versions always use the same participants in the same order.
+
+Each example then has one graph with a **Total participants** slider. Every
+point is one split and shows the **MSE of the mistake minus the MSE of the
+correct version**. The full cohort stays in the graph for comparison.
+
+- **Below zero:** the mistake had the lower MSE, so it looked better.
+- **Far from zero, on either side:** the mistake changed the score a lot.
+
+A small *n* also leaves few validation participants, so every MSE is noisier.
+The vertical axis rescales when you move the slider.
+
+If a graph does not follow its slider, add `start=200` (or another slider
+value) inside the parentheses of the `compare_...` line and run the cell again.
+
+🟦 **RUN FIRST** · Look at one sample of 80 participants
+""",
+            "wp76-110-intro",
+        ),
+        code(
+            """
+X_sample, y_sample, cut = sample_participants(n=80, seed=12)
+print(f"X has shape {X_sample.shape}: the first {cut} rows are for training, the other {len(X_sample) - cut} for validation")
+""",
+            "wp76-110-data",
+        ),
+        md(
+            """
 #### 1.1.1 Fitting the scaler before splitting
 
 KNN predicts age from the five most similar participants, so features are
 standardized first. **Which rows should set the mean and SD?**
 
-🟦 **RUN FIRST** · Draw 100 random splits for each training size
+🟦 **RUN FIRST** · The incorrect example
 
-Each split has one validation participant for every four training participants.
-Both versions use exactly the same splits.
+The mistake is **`StandardScaler().fit_transform(X)`**: the scaler learns from
+all rows, and only then are they split.
 """,
-            "wp75-111-intro",
+            "wp76-111-example-label",
         ),
-        code(
-            """
-training_sizes = [20, 50, 100, 200, 500]
-splits_by_size = {size: list(random_splits([size, size // 4], n_splits=100)) for size in training_sizes}
-""",
-            "wp75-111-data",
-        ),
-        _example_label("The mistake is **`.fit(np.vstack([X_train, X_validation]))`**: the scaler also learns from the validation rows.", "wp75-111-example-label"),
-        SCALER.example("wp75-111-example"),
+        SCALER.example("wp76-111-example"),
         _your_code(
-            "Fit the scaler on the right rows",
+            "Split first, then fit the scaler",
             """
-Then move the slider to change the number of training participants.
+Split the raw `X` and `y` first. Then fit the scaler on the training rows, and
+only transform the validation rows. More than one line changes.
 
-Each point is one split. A point **below** the line means that the mistake had
-the lower MSE, so it looked better than the correct version. **Do the points move closer to the line as
-the sample grows?** Small samples also have few validation participants, so
-their scores are noisier.""",
-            "wp75-111-repair-label",
+Then move the slider. **Do the points move closer to zero as the sample grows?
+Are they mostly on one side?**""",
+            "wp76-111-repair-label",
         ),
-        SCALER.editable("wp75-111-repair"),
-        *_question("q-scaler", "wp75-111-question"),
+        SCALER.editable("wp76-111-repair"),
+        *_question("q-scaler", "wp76-111-question"),
         md(
             """
 #### 1.1.2 Fitting PCA before splitting
 
-PCA summarizes the 360 regions with a few components, and linear regression
-predicts age from them. All regions are already in mm, so PCA is the only
-fitted preprocessing step.
+PCA summarizes the 360 regions with five components, and linear regression
+predicts age from them. **Which rows may define the components?**
 
-🟦 **RUN FIRST** · One shared split for Sections 1.1.2 to 1.2.2
+🟦 **RUN FIRST** · Standardize correctly in both versions
+
+The line below takes the mean and SD from the training rows and applies them to
+all rows, in the same order. Both versions receive this `X_scaled`, so only the
+rows used by PCA differ.
 """,
-            "wp75-112-intro",
+            "wp76-112-intro",
         ),
         code(
             """
-X_train_val, y_train_val = abide[cortical_columns], abide["AGE_AT_SCAN"]
-train_rows, validation_rows = train_test_split(np.arange(len(abide)), test_size=0.25, random_state=12)
-X_train, X_validation = X_train_val.iloc[train_rows], X_train_val.iloc[validation_rows]
-y_train, y_validation = y_train_val.iloc[train_rows], y_train_val.iloc[validation_rows]
-
-component_counts = [2, 5, 10, 20, 50]
-print(f"{len(train_rows)} training participants, {len(validation_rows)} validation participants")
+def standardize(X, cut):
+    return StandardScaler().fit(X[:cut]).transform(X)
 """,
-            "wp75-112-data",
+            "wp76-112-data",
         ),
-        _example_label("The mistake is the order: **`pca.fit_transform(X_train_val)`** runs before the rows are split.", "wp75-112-example-label"),
-        PCA_REPAIR.example("wp75-112-example"),
+        _example_label("The mistake is **`.fit_transform(X_scaled)`**: PCA learns from all rows, and only then are its scores split.", "wp76-112-example-label"),
+        PCA_REPAIR.example("wp76-112-example"),
         _your_code(
             "Split first, then fit PCA",
             """
-Overwrite everything from the first marked line to the closing bracket. Split
-`X_train_val` with the same `test_size` and `random_state`. The next lines need
-`train_scores`, `validation_scores`, and `train_ages`.
+Split `X_scaled` first. Then fit PCA on the training rows, and only transform
+the validation rows with it. More than one line changes.
 
-With this many participants the two versions can be very close. **Does the
-mistake always have the lower MSE?**""",
-            "wp75-112-repair-label",
+Move the slider to 20. **Is the spread wider than for the scaler? Does the
+mistake have the lower mean MSE?** In the browser, a repaired version takes
+about half a minute to run, and a message shows its progress.""",
+            "wp76-112-repair-label",
         ),
-        PCA_REPAIR.editable("wp75-112-repair"),
-        *_question("q-pca", "wp75-112-question"),
+        PCA_REPAIR.editable("wp76-112-repair"),
+        *_question("q-pca", "wp76-112-question"),
         md(
             """
 #### 1.1.3 Selecting features using validation labels
 
-Instead of using all 360 regions, we keep those with the strongest correlation
-with age, and then fit Ridge regression. **Whose ages may decide which regions
-are kept?**
+Instead of using all 360 regions, we keep the 10% (36 regions) with the
+strongest correlation with age, and then fit Ridge regression. **Whose ages may
+decide which regions are kept?**
 
-🟦 **RUN FIRST** · The percentages to compare
+🟦 **RUN FIRST** · Rank the features by their correlation with age
 """,
-            "wp75-113-intro",
+            "wp76-113-intro",
         ),
-        code("top_percents = [1, 5, 10, 20, 50, 100]", "wp75-113-data"),
-        _example_label("The mistake is **`X_train_val.corrwith(y_train_val)`**: the ranking uses the ages of the validation participants.", "wp75-113-example-label"),
-        SELECTION.example("wp75-113-example"),
-        _your_code("Rank the features without the validation ages", "Then move the slider. **Why must both versions agree at 100%?**", "wp75-113-repair-label"),
-        SELECTION.editable("wp75-113-repair"),
-        *_question("q-selection", "wp75-113-question"),
+        code(
+            """
+def top_features(X, y, percent):
+    \"\"\"Column numbers of the features with the strongest absolute correlation with y.\"\"\"
+    correlations = np.corrcoef(X, y, rowvar=False)[-1, :-1]
+    strength = np.abs(np.nan_to_num(correlations))  # a constant feature gets 0
+    n_selected = math.ceil(X.shape[1] * percent / 100)
+    return np.argsort(-strength, kind="stable")[:n_selected]  # ties keep the column order
+""",
+            "wp76-113-data",
+        ),
+        _example_label("The mistake is **`top_features(X, y, percent=10)`**: the ranking uses the ages of the validation participants.", "wp76-113-example-label"),
+        SELECTION.example("wp76-113-example"),
+        _your_code(
+            "Rank the features without the validation ages",
+            """
+Split `X` and `y` first. Then rank the features with the training rows only,
+and keep the same columns in both sets. More than one line changes.
+
+Compare small and large samples. **Is this only a wider spread, or does the
+mistake tend to look better?**""",
+            "wp76-113-repair-label",
+        ),
+        SELECTION.editable("wp76-113-repair"),
+        *_question("q-selection", "wp76-113-question"),
     ]
 
 
@@ -721,14 +753,24 @@ def _section_12() -> list:
 
 The rows are now split correctly. **What if the list of inputs contains the
 answer?**
+
+🟦 **RUN FIRST** · One split of the full cohort for Section 1.2
 """,
-            "wp75-121-intro",
+            "wp76-121-intro",
         ),
-        _example_label('The mistake is **`+ ["AGE_AT_SCAN"]`**: the model receives the age that it should predict.', "wp75-121-example-label"),
-        TARGET_COLUMN.example("wp75-121-example"),
-        _your_code("Remove the answer from the inputs", "Expect a worse score, and a model that can actually be used.", "wp75-121-repair-label"),
-        TARGET_COLUMN.editable("wp75-121-repair"),
-        *_question("q-target-column", "wp75-121-question"),
+        code(
+            """
+train_rows, validation_rows = train_test_split(np.arange(len(abide)), test_size=0.25, random_state=12)
+y_train, y_validation = abide["AGE_AT_SCAN"].iloc[train_rows], abide["AGE_AT_SCAN"].iloc[validation_rows]
+print(f"{len(train_rows)} training participants, {len(validation_rows)} validation participants")
+""",
+            "wp76-121-data",
+        ),
+        _example_label('The mistake is **`+ ["AGE_AT_SCAN"]`**: the model receives the age that it should predict.', "wp76-121-example-label"),
+        TARGET_COLUMN.example("wp76-121-example"),
+        _your_code("Remove the answer from the inputs", "Expect a worse score, and a model that can actually be used.", "wp76-121-repair-label"),
+        TARGET_COLUMN.editable("wp76-121-repair"),
+        *_question("q-target-column", "wp76-121-question"),
         md(
             """
 #### 1.2.2 Including age in PCA
@@ -739,7 +781,7 @@ looking at any result.
 
 🟦 **RUN FIRST** · Choose the 20 regions
 """,
-            "wp75-122-intro",
+            "wp76-122-intro",
         ),
         code(
             """
@@ -750,13 +792,13 @@ def evenly_spaced_columns(count):
 
 cortical_subset = evenly_spaced_columns(20)
 """,
-            "wp75-122-data",
+            "wp76-122-data",
         ),
-        _example_label('The mistake is **`+ ["AGE_AT_SCAN"]`** again. This time the scaler and PCA are fitted on training rows only.', "wp75-122-example-label"),
-        TARGET_PCA.example("wp75-122-example"),
-        _your_code("Remove age before the PCA", "**What would this pipeline need to know about a new person?**", "wp75-122-repair-label"),
-        TARGET_PCA.editable("wp75-122-repair"),
-        *_question("q-target-pca", "wp75-122-question"),
+        _example_label('The mistake is **`+ ["AGE_AT_SCAN"]`** again. This time the scaler and PCA are fitted on training rows only.', "wp76-122-example-label"),
+        TARGET_PCA.example("wp76-122-example"),
+        _your_code("Remove age before the PCA", "**What would this pipeline need to know about a new person?**", "wp76-122-repair-label"),
+        TARGET_PCA.editable("wp76-122-repair"),
+        *_question("q-target-pca", "wp76-122-question"),
     ]
 
 
@@ -804,24 +846,6 @@ print(f"Mean reported test MSE: {np.mean(reported_mse):.2f}   Mean audit MSE: {n
     {"deciding_rows = test  # ⚠ MISTAKE — the test participants choose alpha": "deciding_rows = validation"},
 )
 
-WINNING_CV = Repair(
-    "winning_cv",
-    """
-reported_mse = []
-for search in cv_searches:
-    X_test, y_test = X[search["test_rows"]], y[search["test_rows"]]
-    score = min(search["cv_mse"])  # ⚠ MISTAKE — the score that picked the winner is also the report
-    reported_mse.append(score)
-
-print(f"Mean reported MSE: {np.mean(reported_mse):.2f} years²")
-""",
-    "freeze(dict(reported_mse=reported_mse))",
-    {
-        'score = min(search["cv_mse"])  # ⚠ MISTAKE — the score that picked the winner is also the report': 'score = mean_squared_error(y_test, search["winning_model"].predict(X_test))'
-    },
-)
-
-
 def _section_13() -> list:
     return [
         md(
@@ -834,7 +858,7 @@ A decision tree can be shallow or deep. **Which error should choose its depth?**
 
 🟦 **RUN FIRST** · Set aside test participants, then split the rest
 """,
-            "wp75-131-intro",
+            "wp76-131-intro",
         ),
         code(
             """
@@ -844,13 +868,13 @@ tree_train_rows, tree_validation_rows = train_test_split(development_rows, test_
 candidate_depths = list(range(1, 16))
 print(f"{len(tree_train_rows)} training, {len(tree_validation_rows)} validation, and {len(tree_test_rows)} test participants")
 """,
-            "wp75-131-data",
+            "wp76-131-data",
         ),
-        _example_label("The mistake is **`np.argmin(training_mse)`**. The loop computes both errors, but the choice uses the wrong one.", "wp75-131-example-label"),
-        TREE.example("wp75-131-example"),
-        _your_code("Choose the depth with the right error", "The graph scores both choices on the same independent test participants.", "wp75-131-repair-label"),
-        TREE.editable("wp75-131-repair"),
-        *_question("q-tree", "wp75-131-question"),
+        _example_label("The mistake is **`np.argmin(training_mse)`**. The loop computes both errors, but the choice uses the wrong one.", "wp76-131-example-label"),
+        TREE.example("wp76-131-example"),
+        _your_code("Choose the depth with the right error", "The graph scores both choices on the same independent test participants.", "wp76-131-repair-label"),
+        TREE.editable("wp76-131-repair"),
+        *_question("q-tree", "wp76-131-question"),
         md(
             """
 #### 1.3.2 Choosing Ridge alpha on the test set
@@ -864,21 +888,29 @@ Every partition has 200 training, 100 validation, and 100 test participants.
 The remaining **audit** participants never influence a choice. They only show
 how believable each reported score is.
 """,
-            "wp75-132-intro",
+            "wp76-132-intro",
         ),
         code(
             """
+def random_partitions(sizes, n_partitions):
+    \"\"\"Draw separate groups of row numbers, without repeating a participant within a partition.\"\"\"
+    rng = np.random.default_rng(12)
+    for _ in range(n_partitions):
+        shuffled_rows = rng.permutation(len(abide))[: sum(sizes)]
+        yield np.split(shuffled_rows, np.cumsum(sizes)[:-1])
+
+
 candidate_alphas = np.logspace(-1, 5, 13)
-ridge_partitions = list(random_splits([200, 100, 100, len(abide) - 400], n_splits=50))
+ridge_partitions = list(random_partitions([200, 100, 100, len(abide) - 400], n_partitions=50))
 fitted_ridge_models = [
     [make_pipeline(StandardScaler(), Ridge(alpha=alpha)).fit(X[train], y[train]) for alpha in candidate_alphas]
     for train, validation, test, audit in ridge_partitions
 ]
 """,
-            "wp75-132-data",
+            "wp76-132-data",
         ),
-        _example_label("The mistake is **`deciding_rows = test`**: the lowest test MSE is chosen and then reported.", "wp75-132-example-label"),
-        ALPHA.example("wp75-132-example"),
+        _example_label("The mistake is **`deciding_rows = test`**: the lowest test MSE is chosen and then reported.", "wp76-132-example-label"),
+        ALPHA.example("wp76-132-example"),
         _your_code(
             "Choose alpha without the test participants",
             """
@@ -886,57 +918,10 @@ Compare the two bars within each group. If the reported MSE is lower than the
 audit MSE, the report was too optimistic. A fair report can also miss by
 chance, so compare the **size of the gap** in the two groups. Peeking can bias
 the reported score even when the chosen model is good.""",
-            "wp75-132-repair-label",
+            "wp76-132-repair-label",
         ),
-        ALPHA.editable("wp75-132-repair"),
-        *_question("q-alpha", "wp75-132-question"),
-        md(
-            """
-#### 1.3.3 Reporting the winning CV score
-
-Cross-validation chooses among eight models here, and the test participants
-stay untouched. **May the winning CV score be the final report?**
-
-🟦 **RUN FIRST** · Choose a model by cross-validation in 50 random splits
-
-Each split has 200 training participants, and all others are test participants.
-The scaler is refitted inside every fold. scikit-learn returns negative MSE, so
-the sign is reversed. This cell can take up to a minute in the browser.
-""",
-            "wp75-133-intro",
-        ),
-        code(
-            """
-candidate_models = [Ridge(alpha=alpha) for alpha in (1, 10, 100, 1000)] + [KNeighborsRegressor(n_neighbors=k) for k in (3, 5, 10, 20)]
-folds = KFold(n_splits=5, shuffle=True, random_state=12)
-
-cv_searches = []
-for cv_train_rows, test_rows in random_splits([200, len(abide) - 200], n_splits=50):
-    X_cv, y_cv = X[cv_train_rows], y[cv_train_rows]
-    pipelines = [make_pipeline(StandardScaler(), model) for model in candidate_models]
-    cv_mse = [-cross_val_score(p, X_cv, y_cv, cv=folds, scoring="neg_mean_squared_error").mean() for p in pipelines]
-    winning_model = pipelines[int(np.argmin(cv_mse))].fit(X[cv_train_rows], y_cv)
-    cv_searches.append(dict(cv_mse=cv_mse, winning_model=winning_model, test_rows=test_rows))
-""",
-            "wp75-133-data",
-        ),
-        _example_label('The mistake is **`min(search["cv_mse"])`**: the best of eight scores is reported as if it were an independent result.', "wp75-133-example-label"),
-        WINNING_CV.example("wp75-133-example"),
-        _your_code(
-            "Report an independent score",
-            """
-Each point is one split. A point **below** the line means that the winning CV
-score was lower than the independent test MSE, so the report was too
-optimistic.
-
-Two effects compete here. Picking the winner makes its CV score too low, but
-each CV model also trains on only 160 of the 200 participants, which can make
-the score too high. Nested cross-validation is an alternative when no test set
-is available.""",
-            "wp75-133-repair-label",
-        ),
-        WINNING_CV.editable("wp75-133-repair"),
-        *_question("q-winning-cv", "wp75-133-question"),
+        ALPHA.editable("wp76-132-repair"),
+        *_question("q-alpha", "wp76-132-question"),
     ]
 
 
@@ -979,7 +964,7 @@ FIQ is missing for some participants, so this section uses only those who have
 it. The cortical features are evenly spaced along the table, as in Section
 1.2.2.
 """,
-            "wp75-200-intro",
+            "wp76-200-intro",
         ),
         code(
             """
@@ -1000,17 +985,17 @@ print(f"{len(scale_train)} training and {len(scale_validation)} validation parti
 print(f"SD of FIQ: {scale_train['FIQ'].std():.1f} points")
 print(f"Typical SD of a cortical feature: {scale_train[cortical_columns].std().median():.2f} mm")
 """,
-            "wp75-200-data",
+            "wp76-200-data",
         ),
-        _example_label("The mistake is **`make_pipeline(model)`**: every model receives the raw units.", "wp75-200-example-label"),
-        SCALING.example("wp75-200-example"),
+        _example_label("The mistake is **`make_pipeline(model)`**: every model receives the raw units.", "wp76-200-example-label"),
+        SCALING.example("wp76-200-example"),
         _your_code(
             "Standardize inside the pipeline",
-            "The pipeline then fits its scaler on the training participants only. **Which models changed?** Try the slider as well.",
-            "wp75-200-repair-label",
+            "The pipeline then fits its scaler on the training participants only. **Which models changed?** Move the slider to change the number of cortical features.",
+            "wp76-200-repair-label",
         ),
-        SCALING.editable("wp75-200-repair"),
-        *_question("q-scaling", "wp75-200-question"),
+        SCALING.editable("wp76-200-repair"),
+        *_question("q-scaling", "wp76-200-question"),
         md(
             """
 KNN measures distances, so a feature with large numbers, such as FIQ, counts
@@ -1018,7 +1003,7 @@ more than a cortical feature in mm. Ordinary linear regression adapts its
 coefficients, and a tree only uses the order of the values, so their
 predictions usually stay the same or almost the same.
 """,
-            "wp75-200-summary",
+            "wp76-200-summary",
         ),
     ]
 
@@ -1031,21 +1016,26 @@ def _closing() -> list:
 
 > **Which data informed each decision? Is a plausible score enough to trust the workflow?**
 
-Every mistake in this notebook ran without an error. Some gave impressive
-scores, and some barely changed the score or even made it worse. Choose one of
-your own analyses, and list which participants informed the preprocessing, the
-inputs, the model choice, and the final score.
+**Split first.** Only then learn a transformation or select predictors, using
+the training participants alone.
+
+The score cannot tell you whether a pipeline leaked. A leak can lower the MSE,
+raise it, or barely change it, and the difference depends on the sample. Check
+the code, not the size or the sign of the difference.
+
+Choose one of your own analyses, and list which participants informed the
+preprocessing, the inputs, the model choice, and the final score.
 
 Double-click this cell to write your answer below, then press Shift+Enter.
 """,
-            "wp75-300-closing",
+            "wp76-300-closing",
         ),
     ]
 
 
 # --- assembly -------------------------------------------------------------------------------
 
-REPAIRS = [SCALER, PCA_REPAIR, SELECTION, TARGET_COLUMN, TARGET_PCA, TREE, ALPHA, WINNING_CV, SCALING]
+REPAIRS = [SCALER, PCA_REPAIR, SELECTION, TARGET_COLUMN, TARGET_PCA, TREE, ALPHA, SCALING]
 
 
 def _all_specs(mode: str) -> list:

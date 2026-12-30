@@ -1,4 +1,4 @@
-"""Offline structural tests for the Exercise 12 notebook (WP75, real ABIDE data).
+"""Offline structural tests for the Exercise 12 notebook (WP76, real ABIDE data).
 
 No kernel execution here -- see tests/test_exercise_12_reference_execution.py
 for executed results, repairs, activities, and numerical effects.
@@ -38,7 +38,6 @@ HEADINGS = [
     "### 1.3 Model selection mistakes",
     "#### 1.3.1 Selecting tree depth by training MSE",
     "#### 1.3.2 Choosing Ridge alpha on the test set",
-    "#### 1.3.3 Reporting the winning CV score",
     "## 2. Ignoring Feature Scales",
     "## Closing",
 ]
@@ -49,7 +48,7 @@ class NotebookCase(unittest.TestCase):
     def setUpClass(cls):
         cls.nb = nbformat.read(LITE_PATH, as_version=4)
         cls.cells = cls.nb.cells
-        cls.setup = next(c for c in cls.cells if c["id"] == "wp75-000-setup")
+        cls.setup = next(c for c in cls.cells if c["id"] == "wp76-000-setup")
         cls.md = "\n\n".join(c["source"] for c in cls.cells if c["cell_type"] == "markdown")
         cls.visible_code = "\n\n".join(c["source"] for c in cls.cells if c["cell_type"] == "code" and c is not cls.setup)
 
@@ -66,16 +65,17 @@ class StudentNotebook(NotebookCase):
         self.assertEqual(self.cells[0]["source"].strip(), "# Exercise 12: Common Mistakes and Pitfalls")
         self.assertEqual(
             self.cells[1]["source"].strip(),
-            "> **Every mistake here runs successfully and can produce a plausible score. "
-            "We will predict age from ABIDE and change one decision at a time.**",
+            "> **Every mistake here runs successfully and can produce a plausible score.** We'll predict age from ABIDE and see "
+            "how three preprocessing mistakes affect smaller samples of the same cohort. Move the participant slider to see how "
+            "much the result changes across splits.",
         )
 
     def test_headings_are_explicit_and_in_order(self):
         self.assertEqual(re.findall(r"^##+ .+$", self.md, re.MULTILINE), HEADINGS)
 
     def test_numbered_contents_match_the_numbered_main_sections(self):
-        overview = next(c["source"] for c in self.cells if c["id"] == "wp75-003-overview")
-        contents = overview.split("For each mistake:")[0]
+        overview = next(c["source"] for c in self.cells if c["id"] == "wp76-003-overview")
+        contents = overview.split("All eight examples")[0]
         self.assertEqual(len(re.findall(r"^\d+\. ", contents, re.MULTILINE)), len(re.findall(r"^## \d", self.md, re.MULTILINE)))
 
     def test_closing_question(self):
@@ -86,26 +86,38 @@ class StudentNotebook(NotebookCase):
         for needle in (
             "simulat", "synthetic", "make_trials", "voltage", "eeg", "reaction_time", "condition leakage", "participant leakage",
             "familiar", "voxel", "memory score", "noise_multiplier", "neighbor count", "reconstruction", "fill_between",
-            "normal(", "majority", "balanced_accuracy", "confusion", "confound", "shortcut", "wp57", "wp74",
+            "normal(", "majority", "balanced_accuracy", "confusion", "confound", "shortcut", "wp57", "wp74", "wp75",
+            "winning", "cross_val", "kfold", "cross-validation", "component_counts", "top_percents", "features kept", "vstack",
         ):
             self.assertNotIn(needle, text)
 
     def test_only_age_is_the_target_and_only_section_2_uses_demographics(self):
-        before = "\n".join(c["source"] for c in self.cells[: next(i for i, c in enumerate(self.cells) if c["id"] == "wp75-200-intro")] if c["cell_type"] == "code" and c is not self.setup)
+        before = "\n".join(c["source"] for c in self.cells[: next(i for i, c in enumerate(self.cells) if c["id"] == "wp76-200-intro")] if c["cell_type"] == "code" and c is not self.setup)
         for needle in ("SEX", "FIQ", "dropna(subset"):
             self.assertNotIn(needle, before)
 
     def test_one_graph_per_example(self):
-        self.assertEqual(self.visible_code.count("compare_"), 9)
+        self.assertEqual(self.visible_code.count("compare_"), 8)
         for needle in ("plt.", "subplots", "explore_"):
             self.assertNotIn(needle, self.visible_code)
-        self.assertEqual(self.setup["source"].count("plt.subplots("), 3)  # one axes each
-        self.assertNotIn("plt.subplots(1", self.setup["source"])
+        self.assertEqual(self.setup["source"].count("ax = _axes("), 3)  # one axes each
+
+    def test_sliders_cannot_depend_on_captured_output_or_pyplot(self):
+        self.assertNotIn("pyplot", self.setup["source"])
+        self.assertNotIn("plt.", self.setup["source"])
+        control = self.setup["source"].split("def _with_control(")[1].split("\ndef ")[0]
+        self.assertNotIn("Output", control)
+        self.assertIn("widgets.Image(", control)
+        self.assertEqual(self.setup["source"].count("SelectionSlider("), 1)
+
+    def test_colab_widget_manager_is_enabled_in_colab_only(self):
+        self.assertIn('if "google.colab" in sys.modules:', self.setup["source"])
+        self.assertIn("enable_custom_widget_manager()", self.setup["source"])
 
     def test_student_text_has_no_internal_references(self):
-        for needle in ("wp74", "wp75", "scripts/", "cache", "manifest", "artifact"):
+        for needle in ("wp74", "wp75", "wp76", "scripts/", "cache", "manifest", "artifact"):
             self.assertNotIn(needle, self.md.lower())
-        self.assertNotIn("wp75", self.visible_code.lower())
+        self.assertNotIn("wp7", self.visible_code.lower())
 
     def test_setup_is_collapsed_and_announced(self):
         i = self.cells.index(self.setup)
@@ -130,18 +142,18 @@ class StudentNotebook(NotebookCase):
         ids = set(re.findall(r'^    "(q-[a-z-]+)": dict\(', self.setup["source"], re.MULTILINE))
         used = set(re.findall(r'"(q-[a-z-]+)"', self.visible_code))
         self.assertEqual(ids, used)
-        self.assertEqual(len(ids), 9)
-        self.assertEqual(self.setup["source"].count("shuffle_seed="), 9)
+        self.assertEqual(len(ids), 8)
+        self.assertEqual(self.setup["source"].count("shuffle_seed="), 8)
         self.assertNotIn("correct_ind", self.visible_code)
 
 
 class RepairCells(NotebookCase):
     """The starter is an executable copy of the incorrect example."""
 
-    def test_nine_editable_cells(self):
+    def test_eight_editable_cells(self):
         tags = [t for c in self.cells for t in c["metadata"].get("tags", [])]
         self.assertEqual(tags, [r.tag for r in gen.REPAIRS])
-        self.assertEqual(len(tags), 9)
+        self.assertEqual(len(tags), 8)
 
     def test_starter_copies_the_example_line_for_line(self):
         for repair in gen.REPAIRS:
@@ -175,9 +187,17 @@ class RepairCells(NotebookCase):
             for good in repair.fixes.values():
                 for line in good.splitlines():
                     line = line.split("  #")[0].strip()
-                    # Those two are the beginning of the incorrect line itself.
-                    if len(line) > 1 and line not in ("input_columns = cortical_columns", "input_columns = cortical_subset"):
+                    # Some lines only move, and two are the beginning of the incorrect line itself.
+                    if len(line) > 1 and not any(line in r.block for r in gen.REPAIRS):
                         self.assertNotIn(line, "\n".join(c["source"] for c in self.cells), repair.name)
+
+    def test_preprocessing_repairs_split_first_and_never_concatenate(self):
+        for repair in gen.REPAIRS[:3]:
+            with self.subTest(repair.name):
+                self.assertNotRegex(repair.block + repair.fixed_block, "stack|concat")
+                wrong, right = repair.block.splitlines(), repair.fixed_block.splitlines()
+                self.assertIn("⚠ MISTAKE — before the split", wrong[1])
+                self.assertRegex(right[1], r"X_train, X_val = X(_scaled)?\[:cut\], X(_scaled)?\[cut:\]")
 
     def test_reference_differs_only_in_the_editable_cells(self):
         reference = nbformat.read(REFERENCE_PATH, as_version=4)
