@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Generate Exercise 12's JupyterLite template, portable copy, and reference.
 
-"Common Mistakes and Pitfalls" (WP76): eight mistakes on the course ABIDE data,
+"Common Mistakes and Pitfalls" (WP76, WP77): eight mistakes on the course ABIDE data,
 all predicting age. Every example follows one pattern:
 
   1. a runnable incorrect example with the offending line marked in place;
-  2. ``mistake_* = freeze(...)`` -- an independent copy of its results;
+  2. ``mistake_* = freeze(...)`` -- an independent copy of its results (Section
+     1.1 has no such copy, because its graphs are precomputed);
   3. an executable copy of the same block for the student to repair in place,
      ending with a comparison that draws the example's ONE graph;
   4. one checked question.
@@ -18,10 +19,11 @@ The collapsed setup cell embeds:
   scripts/exercise_12_reference_results.json      results of the repaired code,
       computed by scripts/generate_exercise_12_reference_results.py. They are
       shown, labeled, only while a repair is unverified. The student copy holds
-      these numbers instead of the solution code. The file also stores the slider
-      results of the unedited mistakes, so that sliders respond at once.
+      these numbers instead of the solution code. The file also stores the MSE of
+      every split behind the bar graphs of Section 1.1. Only their means are
+      embedded, and the notebook never repeats those fits.
 
-Section 1.1 scores each mistake in 100 random splits (seeds 12 to 111) of eight
+The graphs of Section 1.1 cover 100 random splits (seeds 12 to 111) of seven
 sample sizes; every other split uses seed 12, the exercise number. The settings
 come from the specification and were not tuned to the results.
 
@@ -58,7 +60,7 @@ PORTABLE_PATH = REPO_ROOT / "book" / "downloads" / "chapter_12" / "exercise_12_p
 LITE_FILES_PORTABLE_COPY_PATH = REPO_ROOT / "book" / "lite" / "files" / "exercise_12_portable.ipynb"
 REFERENCE_PATH = REPO_ROOT / "scripts" / "reference_notebooks" / "exercise_12_reference.ipynb"
 
-TEMPLATE_VERSION = 4
+TEMPLATE_VERSION = 5
 
 KERNELSPEC = {
     "kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"},
@@ -90,11 +92,13 @@ class Repair:
 
     ``block`` is the incorrect code and ``result`` the expression both versions
     freeze. ``fixes`` maps each incorrect line (without its indentation) to the
-    corrected line(s).
+    corrected line(s). In Section 1.1, ``run`` replaces ``result``: the line that
+    scores ``function`` in one split, before the comparison receives the function.
     """
 
-    def __init__(self, name: str, block: str, result: str, fixes: dict[str, str]):
+    def __init__(self, name: str, block: str, result: str = "", fixes: dict[str, str] = {}, function: str = "", run: str = ""):
         self.name, self.block, self.result, self.fixes = name, block.strip(), result, fixes
+        self.function, self.run = function, run
         for bad in fixes:
             assert self.block.count(bad) == 1 and MISTAKE in bad, bad
 
@@ -103,6 +107,8 @@ class Repair:
         return f"wp76-repair-{self.name}"
 
     def _editable(self, block: str) -> str:
+        if self.function:
+            return f"{block}\n\n{self.run}\ncompare_{self.name}({self.function})"
         return f"{block}\n\nyour_{self.name} = {self.result}\ncompare_{self.name}(mistake_{self.name}, your_{self.name})"
 
     @property
@@ -113,7 +119,8 @@ class Repair:
         return fixed
 
     def example(self, cell_id: str) -> dict:
-        return code(f"{self.block}\n\nmistake_{self.name} = {self.result}", cell_id)
+        ending = self.run if self.function else f"mistake_{self.name} = {self.result}"
+        return code(f"{self.block}\n\n{ending}", cell_id)
 
     def editable(self, cell_id: str) -> "Editable":
         return Editable(f"{STARTER_COMMENT}\n" + self._editable(self.block), self._editable(self.fixed_block), cell_id, self.tag)
@@ -262,18 +269,18 @@ _QUESTIONS = {
     ),
     "q-pca": dict(
         shuffle_seed=4,
-        prompt="With 20 participants, the points spread far above and below zero. What does this spread tell us?",
+        prompt="With 20 participants, the incorrect pipeline has a much higher MSE than the correct one. What does this tell us?",
         options=[
-            "The leaky PCA changes the score a lot, but in both directions. A wide spread alone does not mean that the mistake looks better on average.",
-            "The leaky version is always too optimistic, because every point away from zero favors it.",
-            "PCA did not leak, because some points are above zero.",
+            "Leakage can also make a score look worse. The pipeline is wrong because PCA learned from validation rows, not because of its MSE.",
+            "The incorrect pipeline did not leak, because leakage always lowers the MSE.",
+            "With so few participants, PCA should learn from the validation rows too.",
         ],
         correct_index=0,
-        feedback_correct="Correct: the distance from zero shows how much a score changed, and the average shows in which direction. The leak is there in both cases.",
+        feedback_correct="Correct: leakage can lower or raise the measured MSE. Check which rows each step learned from, not which bar is shorter.",
     ),
     "q-selection": dict(
         shuffle_seed=9,
-        prompt="In small samples, most points fall below zero here. Why does this mistake tend to look better than it should?",
+        prompt="With 20 participants, the incorrect pipeline has a much lower MSE than the correct one. Why does this mistake tend to look better than it should?",
         options=[
             "Features were chosen partly because they match the validation ages, and those same ages then score the model.",
             "Smaller samples always give a lower MSE.",
@@ -366,15 +373,23 @@ def _embedded(path: Path) -> str:
 def _results_literal() -> str:
     stored = json.loads(RESULTS_PATH.read_text(encoding="utf-8"))
 
-    def literal(name: str) -> str:
-        return f'{name} = json.loads("""' + json.dumps(stored.get(name.lower(), {}), separators=(",", ":")).replace('],"', '],\n"') + '""")'
+    def literal(name: str, values: dict) -> str:
+        return f'{name} = json.loads("""' + json.dumps(values, separators=(",", ":")).replace('],"', '],\n"') + '""")'
 
+    names = ("scaler", "pca", "selection")
+    versions = {"incorrect": stored.get("mistake_baseline", {}), "correct": stored.get("correct_reference", {})}
+    means = {
+        name: {version: [round(sum(mse) / len(mse), 4) for mse in results[name].values()] for version, results in versions.items() if name in results}
+        for name in names
+    }
+    other = {name: results for name, results in versions["correct"].items() if name not in names}
     return (
-        "# Results of the correct version of each example, computed in advance on\n"
-        "# the same ABIDE participants. Shown only until your own repair is verified.\n"
-        + literal("CORRECT_REFERENCE")
-        + "\n\n# Slider results of the unedited mistakes in Section 1.1, computed in advance.\n"
-        + literal("MISTAKE_BASELINE")
+        "# Results of the correct version of each example from Section 1.2 on, computed in\n"
+        "# advance on the same ABIDE participants. Shown only until your own repair is verified.\n"
+        + literal("CORRECT_REFERENCE", other)
+        + "\n\n# Section 1.1, computed in advance: mean validation MSE over 100 random splits of\n"
+        "# 20, 40, 60, 80, 100, 200, and 500 participants. The bar graphs show these numbers.\n"
+        + literal("PRECOMPUTED_MSE", means)
     )
 
 
@@ -420,7 +435,7 @@ def _opening(mode: str) -> list:
         md("# Exercise 12: Common Mistakes and Pitfalls", "wp76-001-title"),
         md(
             """
-> **Every mistake here runs successfully and can produce a plausible score.** We'll predict age from ABIDE and see how three preprocessing mistakes affect smaller samples of the same cohort. Move the participant slider to see how much the result changes across splits.
+> **Every mistake here runs successfully and can produce a plausible score.** We'll predict age from ABIDE and see how three preprocessing mistakes affect smaller samples of the same cohort. At each sample size, compare the incorrect pipeline with the correct one.
 """,
             "wp76-002-callout",
         ),
@@ -437,10 +452,11 @@ All eight examples predict age from real ABIDE data. For each mistake:
 2. Repair the copy below it and run the cell again. Sometimes the lines around the marked line must change too.
 3. Compare both versions in the graph, and answer one question.
 
-Until your repair is verified, the graph shows a **correct reference** that was
-computed in advance. After that, it shows **your own results**. Your code is
-checked by what it did, not by its score: a correct pipeline can have the same
-MSE as the mistake, or a worse one.
+Your code is checked by what it did, not by its score: a correct pipeline can
+have the same MSE as the mistake, or a worse one.
+
+- **Section 1.1:** the graphs always show **precomputed reference results**, not results of your code.
+- **All other sections:** the graph shows a **correct reference** that was computed in advance. Once your repair is verified, it shows **your own results** instead.
 
 **Prerequisites:** Exercises 2, 3, 5, 6, and 8.
 """,
@@ -495,6 +511,11 @@ print(f"{len(abide)} participants, {len(cortical_columns)} cortical features, ag
 
 # --- 1.1 Preprocessing leakage --------------------------------------------------
 
+
+def _one_split(function: str, X: str) -> str:
+    return f'mse = {function}({X}, y_sample, cut)\nprint(f"This one split of {{len(y_sample)}} participants: MSE {{mse:.2f}} years²")'
+
+
 SCALER = Repair(
     "scaler",
     """
@@ -505,8 +526,9 @@ def knn_on_one_split(X, y, cut):
     model = KNeighborsRegressor(n_neighbors=5).fit(X_train, y_train)
     return mean_squared_error(y_val, model.predict(X_val))
 """,
-    "freeze(run_100_splits(knn_on_one_split))",
-    {
+    function="knn_on_one_split",
+    run=_one_split("knn_on_one_split", "X_sample"),
+    fixes={
         """    X_scaled = StandardScaler().fit_transform(X)  # ⚠ MISTAKE — before the split
     X_train, X_val = X_scaled[:cut], X_scaled[cut:]
     y_train, y_val = y[:cut], y[cut:]
@@ -529,8 +551,9 @@ def pca_regression_on_one_split(X_scaled, y, cut):
     model = LinearRegression().fit(train_scores, y_train)
     return mean_squared_error(y_val, model.predict(val_scores))
 """,
-    "freeze(run_100_splits(pca_regression_on_one_split, prepare=standardize))",
-    {
+    function="pca_regression_on_one_split",
+    run=_one_split("pca_regression_on_one_split", "standardize(X_sample, cut)"),
+    fixes={
         """    components = PCA(n_components=5, svd_solver="full").fit_transform(X_scaled)  # ⚠ MISTAKE — before the split
     train_scores, val_scores = components[:cut], components[cut:]
 """: """    X_train, X_val = X_scaled[:cut], X_scaled[cut:]
@@ -552,8 +575,9 @@ def ridge_on_one_split(X, y, cut):
     model = make_pipeline(StandardScaler(), Ridge(alpha=10)).fit(X_train, y_train)
     return mean_squared_error(y_val, model.predict(X_val))
 """,
-    "freeze(run_100_splits(ridge_on_one_split))",
-    {
+    function="ridge_on_one_split",
+    run=_one_split("ridge_on_one_split", "X_sample"),
+    fixes={
         """    selected = top_features(X, y, percent=10)  # ⚠ MISTAKE — before the split
     X_selected = X[:, selected]
     X_train, X_val = X_selected[:cut], X_selected[cut:]
@@ -585,18 +609,16 @@ size matter?** The next three examples share one experiment:
 - *n* counts training **and** validation participants together.
 - We repeat this 100 times. Both versions always use the same participants in the same order.
 
-Each example then has one graph with a **Total participants** slider. Every
-point is one split and shows the **MSE of the mistake minus the MSE of the
-correct version**. The full cohort stays in the graph for comparison.
+Each example then has one graph, with the **mean validation MSE** of the 100
+splits. These are **precomputed reference results**. Your own code runs only in
+one split, and in a few more that check your repair.
 
-- **Below zero:** the mistake had the lower MSE, so it looked better.
-- **Far from zero, on either side:** the mistake changed the score a lot.
+**Compare the red and green bars at the same number of participants.** They
+differ only in the pipeline. Bars at different sample sizes also differ in their
+participants and in the amount of training data.
 
-A small *n* also leaves few validation participants, so every MSE is noisier.
-The vertical axis rescales when you move the slider.
-
-If a graph does not follow its slider, add `start=200` (or another slider
-value) inside the parentheses of the `compare_...` line and run the cell again.
+Leakage can make the MSE **lower or higher**. Two similar bars do not show that
+a pipeline is correct.
 
 🟦 **RUN FIRST** · Look at one sample of 80 participants
 """,
@@ -630,8 +652,8 @@ all rows, and only then are they split.
 Split the raw `X` and `y` first. Then fit the scaler on the training rows, and
 only transform the validation rows. More than one line changes.
 
-Then move the slider. **Do the points move closer to zero as the sample grows?
-Are they mostly on one side?**""",
+Then compare the two bars at each sample size. **Could you tell from the MSE
+alone which pipeline is wrong?**""",
             "wp76-111-repair-label",
         ),
         SCALER.editable("wp76-111-repair"),
@@ -666,9 +688,8 @@ def standardize(X, cut):
 Split `X_scaled` first. Then fit PCA on the training rows, and only transform
 the validation rows with it. More than one line changes.
 
-Move the slider to 20. **Is the spread wider than for the scaler? Does the
-mistake have the lower mean MSE?** In the browser, a repaired version takes
-about half a minute to run, and a message shows its progress.""",
+Compare the two bars at 20 participants, and then at 500. **Does this mistake
+make the MSE lower or higher?**""",
             "wp76-112-repair-label",
         ),
         PCA_REPAIR.editable("wp76-112-repair"),
@@ -704,8 +725,8 @@ def top_features(X, y, percent):
 Split `X` and `y` first. Then rank the features with the training rows only,
 and keep the same columns in both sets. More than one line changes.
 
-Compare small and large samples. **Is this only a wider spread, or does the
-mistake tend to look better?**""",
+Compare the two bars at each sample size. **Where does the mistake look
+better, and where does the difference disappear?**""",
             "wp76-113-repair-label",
         ),
         SELECTION.editable("wp76-113-repair"),

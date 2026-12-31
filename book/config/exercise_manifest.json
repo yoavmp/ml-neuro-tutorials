@@ -289,7 +289,7 @@
       "templateNotebookPath": "book/lite/files/exercise_12.ipynb",
       "browserWorkingCopyName": "exercise_12.ipynb",
       "liteUrl": "lite/notebooks/index.html?path=exercise_12.ipynb",
-      "templateVersion": 4,
+      "templateVersion": 5,
       "dataAssets": [
         "book/lite/files/data/abide_age_brain.csv",
         "book/lite/files/data/abide_age_brain.manifest.json",

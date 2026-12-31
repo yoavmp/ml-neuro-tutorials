@@ -32,8 +32,9 @@ STUDENT_PATH = REPO_ROOT / "book" / "lite" / "files" / "exercise_12.ipynb"
 sys.path.insert(0, str(REPO_ROOT / "scripts"))
 
 NAMES = ["scaler", "pca", "selection", "target_column", "target_pca", "tree", "alpha", "scaling"]
-COUNTS = (20, 40, 60, 80, 100, 200, 500, 1004)
-CONTROLLED = {"scaler": COUNTS, "pca": COUNTS, "selection": COUNTS, "scaling": (10, 20, 50, 100, 360)}
+COUNTS = (20, 40, 60, 80, 100, 200, 500)
+FUNCTIONS = {"scaler": "knn_on_one_split", "pca": "pca_regression_on_one_split", "selection": "ridge_on_one_split"}
+SECTIONS = {"scaler": "wp76-111", "pca": "wp76-112", "selection": "wp76-113", "scaling": "wp76-200"}
 
 
 def run(source: str, ns: dict, name: str = "cell") -> str:
@@ -49,6 +50,7 @@ class Executed:
     def __init__(self, path: Path):
         self.figures: dict[str, list] = {}
         self.sliders: dict[str, object] = {}
+        self.fits: dict[str, int] = {}
         current = [""]
         self.ns: dict = {}
         self.output: dict[str, str] = {}
@@ -59,11 +61,13 @@ class Executed:
         try:
             for cell_id, source in self.source.items():
                 current[0] = cell_id
-                self.output[cell_id] = run(source, self.ns, cell_id)
+                with _count_fits() as fits:
+                    self.output[cell_id] = run(source, self.ns, cell_id)
+                self.fits[cell_id] = len(fits)
                 if cell_id == "wp76-000-setup":
                     self._watch(current)
                 for n in NAMES:
-                    if f"\nyour_{n} = freeze(" in source:
+                    if f"\ncompare_{n}(" in source:
                         self.editable[n] = source
         finally:
             os.chdir(old)
@@ -72,8 +76,8 @@ class Executed:
         """Keep a description of every finished graph, and every slider with its image."""
         finish, control = self.ns["_finish"], self.ns["_with_control"]
 
-        def watched_finish(ax, *args):
-            png = finish(ax, *args)
+        def watched_finish(ax, *args, **kwargs):
+            png = finish(ax, *args, **kwargs)
             self.figures.setdefault(current[0], []).append(_describe(ax.figure))
             return png
 
@@ -96,19 +100,40 @@ class Executed:
         # Functions look names up where they were defined, also when ``ns`` is a copy.
         defined_in = ns[f"compare_{name}"].__globals__
         with mock.patch.dict(defined_in, {"_status": lambda state, message: seen.append(state), "_with_control": lambda *a: None}):
-            run(f"compare_{name}(mistake_{name}, your_{name})", ns)
+            run(self.source[f"{SECTIONS[name]}-repair"].splitlines()[-1] if name in FUNCTIONS else f"compare_{name}(mistake_{name}, your_{name})", ns)
         return seen[0]
+
+
+@contextlib.contextmanager
+def _count_fits():
+    """Every model that is fitted while the block runs."""
+    from sklearn.linear_model import LinearRegression, Ridge
+    from sklearn.neighbors import KNeighborsRegressor
+
+    fits = []
+
+    def counted(original):
+        return lambda self, *args, **kwargs: fits.append(type(self).__name__) or original(self, *args, **kwargs)
+
+    with contextlib.ExitStack() as stack:
+        for cls in (LinearRegression, Ridge, KNeighborsRegressor):
+            stack.enter_context(mock.patch.object(cls, "fit", counted(cls.fit)))
+        yield fits
 
 
 def _describe(fig) -> dict:
     ax = fig.axes[0]
     legend = ax.get_legend()
-    points = [np.asarray(c.get_offsets()) for c in ax.collections]
     return {
         "axes": len(fig.axes),
         "title": ax.get_title(),
-        "points": points,
         "bars": [float(b.get_height()) for b in ax.patches],
+        "centers": [b.get_x() + b.get_width() / 2 for b in ax.patches],
+        "colors": [b.get_facecolor() for b in ax.patches],
+        "numbers": [t.get_text() for t in ax.texts],
+        "scattered": len(ax.collections),
+        "ticks": [t.get_text() for t in ax.get_xticklabels()],
+        "size": tuple(fig.get_size_inches()),
         "limits": ax.get_ylim(),
         "labels": (ax.get_xlabel(), ax.get_ylabel()),
         "legend": [t.get_text() for t in legend.get_texts()] if legend else [],
@@ -131,6 +156,7 @@ def setUpModule():
     STUDENT, REFERENCE = Executed(STUDENT_PATH), Executed(REFERENCE_PATH)
     for nb in (STUDENT, REFERENCE):
         nb.first_figures = {k: list(v) for k, v in nb.figures.items()}
+        nb.first_sliders = list(nb.sliders)
 
 
 def _mse(truth, predicted):
@@ -155,6 +181,12 @@ class Repairs(unittest.TestCase):
         ns = dict(STUDENT.ns)
         for n in reversed(NAMES):
             with self.subTest(n):
+                if n in FUNCTIONS:
+                    fixed, starter = (REFERENCE.editable[n], "verified"), (STUDENT.editable[n], "mistake")
+                    for source, state in (fixed, fixed, starter):
+                        run(source, ns)
+                        self.assertEqual(STUDENT.state(n, ns), state)
+                    continue
                 frozen = ns[f"mistake_{n}"]
                 before = repr(frozen)
                 run(REFERENCE.editable[n], ns)
@@ -194,8 +226,7 @@ class Repairs(unittest.TestCase):
         }
         for n, source in other.items():
             ns = dict(STUDENT.ns)
-            prepare = ", prepare=standardize" if n == "pca" else ""
-            run(f"{header}{source}\nyour_{n} = freeze(run_100_splits(f{prepare}))", ns)
+            run(f"{header}{source}\n{FUNCTIONS[n]} = f", ns)
             with self.subTest(n):
                 self.assertEqual(STUDENT.state(n, ns), "verified")
 
@@ -249,8 +280,10 @@ class DataAndRows(unittest.TestCase):
 
     def test_samples_are_the_specified_rows(self):
         ns = STUDENT.ns
-        self.assertEqual((tuple(ns["PARTICIPANT_COUNTS"]), list(ns["SPLIT_SEEDS"])), (COUNTS, list(range(12, 112))))
-        for n, sizes in ((20, (16, 4)), (80, (64, 16)), (500, (400, 100)), (1004, (803, 201))):
+        import generate_exercise_12_reference_results as results
+
+        self.assertEqual((tuple(ns["PARTICIPANT_COUNTS"]), list(results.SPLIT_SEEDS)), (COUNTS, list(range(12, 112))))
+        for n, sizes in ((20, (16, 4)), (80, (64, 16)), (500, (400, 100))):
             for seed in (12, 60, 111):
                 rows = np.random.default_rng(seed).permutation(1004)[:n]
                 X, y, cut = ns["sample_participants"](n, seed)
@@ -259,7 +292,7 @@ class DataAndRows(unittest.TestCase):
                 np.testing.assert_array_equal(y, ns["abide"].loc[rows, "AGE_AT_SCAN"])
 
     def test_paired_results_match_an_independent_computation(self):
-        """Plain NumPy, sharing no code with the notebook. Every split at 20, 80 and 200; ten at 1,004."""
+        """Plain NumPy, sharing no code with the notebook. Every split at 20, 80 and 200; ten at 500."""
         course = STUDENT.ns["abide"]
         cohort, ages = course[STUDENT.ns["cortical_columns"]].to_numpy(), course["AGE_AT_SCAN"].to_numpy()
 
@@ -289,8 +322,8 @@ class DataAndRows(unittest.TestCase):
             return Z[c:] @ w + y[:c].mean()
 
         for name, predict in (("scaler", knn), ("pca", pca), ("selection", ridge)):
-            for n, seeds in ((20, range(12, 112)), (80, range(12, 112)), (200, range(12, 112)), (1004, range(12, 112, 10))):
-                for which, leak in (("mistake", True), ("your", False)):
+            for n, seeds in ((20, range(12, 112)), (80, range(12, 112)), (200, range(12, 112)), (500, range(12, 112, 10))):
+                for which, leak in (("incorrect", True), ("correct", False)):
                     with self.subTest(name, n=n, which=which):
                         expected = []
                         for seed in seeds:
@@ -329,10 +362,45 @@ class Graphs(unittest.TestCase):
                     self.assertEqual((len(figures), figures[0]["axes"]), (1, 1))
                     text = " ".join([*figures[0]["labels"], *figures[0]["legend"]]).lower()
                     self.assertIn("years", text)
-                    if "-132-" not in cell_id:  # its groups are named on the x axis
+                    if "wp76-11" in cell_id:
+                        self.assertIn("precomputed reference results", figures[0]["title"].lower())
+                        self.assertNotIn("your", text + figures[0]["title"].lower())
+                    elif "-132-" not in cell_id:  # its groups are named on the x axis
                         self.assertIn(label, text)
                     if cell_id.startswith(("wp76-12", "wp76-131")):
                         self.assertTrue(figures[0]["equal"])
+
+    def test_section_11_bars_are_the_stored_means(self):
+        from matplotlib.colors import to_rgba
+
+        sizes = set()
+        for nb in (STUDENT, REFERENCE):
+            for name in FUNCTIONS:
+                with self.subTest(name):
+                    (figure,) = nb.first_figures[f"{SECTIONS[name]}-repair"]
+                    expected = [np.mean(STORED[key][name][str(n)]) for key in ("mistake_baseline", "correct_reference") for n in COUNTS]
+                    np.testing.assert_allclose(figure["bars"], expected, atol=1e-4)
+                    self.assertEqual([n for n in figure["numbers"] if n], [f"{mse:.1f}" for mse in expected])
+                    self.assertEqual(figure["ticks"], [str(n) for n in COUNTS])
+                    red, green = np.split(np.array(figure["centers"]), 2)
+                    np.testing.assert_allclose((red + green) / 2, range(7), atol=1e-9)
+                    self.assertTrue((red < green).all())
+                    self.assertEqual(figure["colors"], [to_rgba("#c0282d")] * 7 + [to_rgba("#3aa655")] * 7)
+                    self.assertEqual(figure["legend"], ["Incorrect pipeline", "Correct pipeline"])
+                    self.assertEqual(figure["labels"], ("Number of participants", "Mean validation MSE (years²)"))
+                    self.assertEqual((figure["limits"][0], figure["scattered"]), (0, 0))
+                    self.assertGreater(figure["limits"][1], 1.15 * max(expected))
+                    sizes.add(figure["size"])
+        self.assertEqual(len(sizes), 1)
+
+    def test_section_11_graphs_do_not_depend_on_the_students_code(self):
+        """Same image before and after the repair, and no results are recomputed."""
+        for name in FUNCTIONS:
+            before, after = (nb.first_figures[f"{SECTIONS[name]}-repair"][0]["bars"] for nb in (STUDENT, REFERENCE))
+            self.assertEqual(before, after)
+            for nb, most in ((STUDENT, 2), (REFERENCE, 5)):  # one visible split, then at most four checked ones
+                self.assertEqual(nb.fits[f"{SECTIONS[name]}-example"], 1)
+                self.assertLessEqual(nb.fits[f"{SECTIONS[name]}-repair"], most)
 
     def test_no_pyplot_figure_is_ever_opened(self):
         import matplotlib.pyplot as plt
@@ -340,74 +408,51 @@ class Graphs(unittest.TestCase):
         self.assertEqual(plt.get_fignums(), FIGURES_BEFORE)
 
 
-SECTIONS = {"scaler": "wp76-111", "pca": "wp76-112", "selection": "wp76-113", "scaling": "wp76-200"}
+class Slider(unittest.TestCase):
+    """After the whole notebook has run, the one slider must redraw its own graph."""
 
+    OPTIONS = (10, 20, 50, 100, 360)
 
-class Sliders(unittest.TestCase):
-    """After the whole notebook has run, every slider must redraw its own graph."""
-
-    def expected(self, nb, name, value):
-        if name == "scaling":
-            models = ("KNN", "Linear regression", "Decision tree")
-            return [nb.ns["mistake_scaling"][value][m][1] for m in models] + [REFERENCE.ns["your_scaling"][value][m][1] for m in models]
-        wrong, right = (np.array(STORED[k][name][str(value)]) for k in ("mistake_baseline", "correct_reference"))
-        return wrong - right
-
-    def move(self, nb, name, value):
-        slider, note, image = nb.sliders[SECTIONS[name]]
+    def move(self, nb, value):
+        slider, note, image = nb.sliders[SECTIONS["scaling"]]
         for figures in nb.figures.values():
             figures.clear()
         slider.value = value
-        drawn = [f for figures in nb.figures.values() for f in figures]
-        return bytes(image.value), note.value, drawn
+        return bytes(image.value), note.value, [f for figures in nb.figures.values() for f in figures]
+
+    def test_only_section_2_has_a_slider(self):
+        for nb in (STUDENT, REFERENCE):
+            self.assertEqual(nb.first_sliders, [SECTIONS["scaling"]])
 
     def test_every_setting_changes_the_rendered_graph(self):
+        models = ("KNN", "Linear regression", "Decision tree")
         for nb, label in ((STUDENT, "student"), (REFERENCE, "solved")):
-            for name, options in CONTROLLED.items():
-                slider, note, image = nb.sliders[SECTIONS[name]]
-                self.assertEqual(tuple(slider.options), options)
-                default = slider.value
-                self.assertEqual(default, 20 if name == "scaling" else 80)
-                original = bytes(image.value), note.value
-                others = {k: bytes(v[2].value) for k, v in nb.sliders.items() if k != SECTIONS[name]}
-                seen = {original[0]}
-                # Minimum, middle, maximum, the rest, and back to the default.
-                order = [options[0], options[len(options) // 2], options[-1], *options[1:-1]]
-                previous = default
-                for value in [*dict.fromkeys(order), default]:
-                    if value == previous:
-                        continue
-                    with self.subTest(label, name=name, value=value):
-                        png, text, drawn = self.move(nb, name, value)
-                        self.assertTrue(png.startswith(b"\x89PNG"))
-                        self.assertEqual((len(drawn), drawn[0]["axes"]), (1, 1))
-                        self.assertIn(str(value), drawn[0]["title"])
-                        self.assertIn(str(value), text)
-                        if name == "scaling":
-                            np.testing.assert_allclose(drawn[0]["bars"][:6], self.expected(nb, name, value), atol=0.002)
-                        else:
-                            points = drawn[0]["points"]
-                            self.assertEqual([len(p) for p in points], [100] if value == 1004 else [100, 100])
-                            np.testing.assert_allclose(points[0][:, 1], self.expected(nb, name, value), atol=0.003)
-                            np.testing.assert_allclose(points[-1][:, 1], self.expected(nb, name, 1004), atol=0.003)
-                            low, high = drawn[0]["limits"]
-                            self.assertTrue(all(low < p[:, 1].min() and p[:, 1].max() < high for p in points))
-                            self.assertIn(f"{int(0.8 * value)} training, {value - int(0.8 * value)} validation", drawn[0]["title"])
-                        if value != default:
-                            self.assertNotIn(png, seen)
-                            seen.add(png)
-                    previous = value
-                self.assertEqual((bytes(image.value), note.value), original)
-                self.assertEqual({k: bytes(v[2].value) for k, v in nb.sliders.items() if k != SECTIONS[name]}, others)
+            slider, note, image = nb.sliders[SECTIONS["scaling"]]
+            self.assertEqual((tuple(slider.options), slider.value), (self.OPTIONS, 20))
+            original = bytes(image.value), note.value
+            seen = {original[0]}
+            for value in (10, 50, 360, 100, 20):
+                with self.subTest(label, value=value):
+                    png, text, drawn = self.move(nb, value)
+                    self.assertTrue(png.startswith(b"\x89PNG"))
+                    self.assertEqual((len(drawn), drawn[0]["axes"]), (1, 1))
+                    self.assertIn(str(value), drawn[0]["title"])
+                    self.assertIn(str(value), text)
+                    expected = [r.ns[k][value][m][1] for r, k in ((nb, "mistake_scaling"), (REFERENCE, "your_scaling")) for m in models]
+                    np.testing.assert_allclose(drawn[0]["bars"][:6], expected, atol=0.002)
+                    if value != 20:
+                        self.assertNotIn(png, seen)
+                        seen.add(png)
+            self.assertEqual((bytes(image.value), note.value), original)
 
-    def test_alternating_sliders_and_overwritten_names(self):
+    def test_overwritten_names_do_not_matter(self):
         for nb in (STUDENT, REFERENCE):
-            clean = {(n, v): self.move(nb, n, v)[0] for n, v in (("scaler", 20), ("scaling", 360), ("scaler", 100), ("scaling", 10))}
-            overwritten = dict.fromkeys(("X", "y", "abide", "train_rows", "cut", "scale_train", "evenly_spaced_columns", "mistake_scaler", "your_scaler", "mistake_scaling", "your_scaling", "scale_results", "knn_on_one_split"))
+            clean = {v: self.move(nb, v)[0] for v in (360, 10)}
+            overwritten = dict.fromkeys(("X", "y", "abide", "cut", "scale_train", "evenly_spaced_columns", "mistake_scaling", "your_scaling", "scale_results"))
             with mock.patch.dict(nb.ns, overwritten):
-                for n, v in (("scaler", 20), ("scaling", 360), ("scaler", 100), ("scaling", 10)):
-                    self.assertEqual(self.move(nb, n, v)[0], clean[n, v])
-            self.move(nb, "scaler", 80), self.move(nb, "scaling", 20)
+                for v in clean:
+                    self.assertEqual(self.move(nb, v)[0], clean[v])
+            self.move(nb, 20)
 
     def test_a_failure_is_shown_and_the_old_graph_removed(self):
         shown = []
@@ -418,7 +463,7 @@ class Sliders(unittest.TestCase):
                 raise ValueError("a <problem>")
             return PNG, "fine"
 
-        PNG = bytes(STUDENT.sliders[SECTIONS["scaler"]][2].value)
+        PNG = bytes(STUDENT.sliders[SECTIONS["scaling"]][2].value)
         with mock.patch.dict(ns, {"display": shown.append}):
             ns["_with_control"]._original("Test:", (1, 2), 1, draw)
         row, note, image = shown[0].children
@@ -428,30 +473,17 @@ class Sliders(unittest.TestCase):
         row.children[1].value = 1
         self.assertEqual((image.value, image.layout.display), (PNG, None))
 
-    def test_verified_results_come_from_the_students_code(self):
-        """After a repair, nothing may be read from the stored numbers of the correct version."""
-        for name in ("scaler", "selection"):
-            calls = []
-            ns = dict(REFERENCE.ns)
-            yours = ns["freeze"](ns[f"your_{name}"])
-            yours._mse.clear()
-            original = yours.function
-            yours.function = lambda X, y, cut: calls.append(len(X)) or original(X, y, cut)
-            with mock.patch.dict(REFERENCE.ns, {"CORRECT_REFERENCE": {}}):
-                run(f"compare_{name}(mistake_{name}, yours, start=20)", REFERENCE.ns | {"yours": yours})
-            self.assertEqual((calls.count(20), calls.count(1004)), (101, 100))  # one more for the check itself
-
-    def test_an_edited_mistake_is_not_replaced_by_stored_results(self):
-        ns = dict(STUDENT.ns)
-        run(STUDENT.editable["scaler"].split("\ncompare_")[0].replace("n_neighbors=5", "n_neighbors=1"), ns)
-        for figures in STUDENT.figures.values():
-            figures.clear()
-        run("compare_scaler(your_scaler, your_scaler, start=20)", ns)
-        points = [f for figures in STUDENT.figures.values() for f in figures][0]["points"][0][:, 1]
-        self.assertGreater(np.abs(points - self.expected(STUDENT, "scaler", 20)).mean(), 1)
-
 
 class StoredReference(unittest.TestCase):
+    @staticmethod
+    def scores(ns, name, n):
+        """The function that the student sees, in all 100 splits of one sample size."""
+        scores = []
+        for seed in range(12, 112):
+            X, y, cut = ns["sample_participants"](n, seed)
+            scores.append(ns[FUNCTIONS[name]](ns["standardize"](X, cut) if name == "pca" else X, y, cut))
+        return scores
+
     def test_stored_results_match_the_repaired_code(self):
         import generate_exercise_12_reference_results as results
 
@@ -459,12 +491,14 @@ class StoredReference(unittest.TestCase):
             self.assertEqual(STORED[key], value, key)
         ns = REFERENCE.ns
         correct = {
-            **{name: {"80": list(ns[f"your_{name}"].mse(80)), "20": list(ns[f"your_{name}"].mse(20))} for name in ("scaler", "pca", "selection")},
+            **{name: {str(n): self.scores(ns, name, n) for n in (20, 80)} for name in FUNCTIONS},
             "tree": {k: ns["your_tree"][k] for k in ("selected_depth", "predicted_age")},
         }
         for name, value in correct.items():
             stored = {k: STORED["correct_reference"][name][k] for k in value}
             self.assertEqual(results.differences(stored, value), [], name)
+        for name in FUNCTIONS:  # the untouched starter leaves the incorrect function in place
+            self.assertEqual(results.differences(STORED["mistake_baseline"][name]["20"], self.scores(STUDENT.ns, name, 20)), [], name)
 
 
 class Questions(unittest.TestCase):
