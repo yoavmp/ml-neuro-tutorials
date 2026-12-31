@@ -43,6 +43,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 import textwrap
 from pathlib import Path
@@ -378,8 +379,10 @@ def _results_literal() -> str:
 
     names = ("scaler", "pca", "selection")
     versions = {"incorrect": stored.get("mistake_baseline", {}), "correct": stored.get("correct_reference", {})}
+    # Scores have three decimals, so five hold each mean of 100 exactly. Fewer would
+    # leave ties that Python versions round differently.
     means = {
-        name: {version: [round(sum(mse) / len(mse), 4) for mse in results[name].values()] for version, results in versions.items() if name in results}
+        name: {version: [round(math.fsum(mse) / len(mse), 5) for mse in results[name].values()] for version, results in versions.items() if name in results}
         for name in names
     }
     other = {name: results for name, results in versions["correct"].items() if name not in names}

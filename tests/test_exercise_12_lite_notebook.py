@@ -129,7 +129,7 @@ class StudentNotebook(NotebookCase):
                 self.assertEqual(list(results), ["20", "40", "60", "80", "100", "200", "500"])
                 self.assertEqual({len(mse) for mse in results.values()}, {100})
                 for shown, mse in zip(versions[version], results.values(), strict=True):
-                    self.assertAlmostEqual(shown, sum(mse) / 100, delta=6e-5)
+                    self.assertAlmostEqual(shown, sum(mse) / 100, places=9)  # exact, so no rounding tie can differ between Python versions
         self.assertIn("Precomputed reference results", self.setup["source"])
         self.assertIn("precomputed reference results", self.md)
 
