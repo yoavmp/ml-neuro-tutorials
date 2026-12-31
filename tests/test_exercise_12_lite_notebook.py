@@ -1,4 +1,4 @@
-"""Offline structural tests for the Exercise 12 notebook (WP76, real ABIDE data).
+"""Offline structural tests for the Exercise 12 notebook (WP76/WP77, real ABIDE data).
 
 No kernel execution here -- see tests/test_exercise_12_reference_execution.py
 for executed results, repairs, activities, and numerical effects.
@@ -9,6 +9,7 @@ Run:
 
 from __future__ import annotations
 
+import json
 import re
 import sys
 import unittest
@@ -66,8 +67,8 @@ class StudentNotebook(NotebookCase):
         self.assertEqual(
             self.cells[1]["source"].strip(),
             "> **Every mistake here runs successfully and can produce a plausible score.** We'll predict age from ABIDE and see "
-            "how three preprocessing mistakes affect smaller samples of the same cohort. Move the participant slider to see how "
-            "much the result changes across splits.",
+            "how three preprocessing mistakes affect smaller samples of the same cohort. At each sample size, compare the "
+            "incorrect pipeline with the correct one.",
         )
 
     def test_headings_are_explicit_and_in_order(self):
@@ -88,6 +89,7 @@ class StudentNotebook(NotebookCase):
             "familiar", "voxel", "memory score", "noise_multiplier", "neighbor count", "reconstruction", "fill_between",
             "normal(", "majority", "balanced_accuracy", "confusion", "confound", "shortcut", "wp57", "wp74", "wp75",
             "winning", "cross_val", "kfold", "cross-validation", "component_counts", "top_percents", "features kept", "vstack",
+            "total participants", "strip plot", "absolute gap", "run_100_splits",
         ):
             self.assertNotIn(needle, text)
 
@@ -109,6 +111,27 @@ class StudentNotebook(NotebookCase):
         self.assertNotIn("Output", control)
         self.assertIn("widgets.Image(", control)
         self.assertEqual(self.setup["source"].count("SelectionSlider("), 1)
+
+    def test_only_section_2_has_a_slider(self):
+        self.assertEqual(self.setup["source"].count("_with_control("), 2)  # its definition and one use
+        self.assertIn("_with_control(", self.setup["source"].split("def compare_scaling(")[1])
+        section = self.md.split("### 1.1 ")[1].split("### 1.2 ")[0].lower()
+        for needle in ("slider", "point", "1,004", "1004"):
+            self.assertNotIn(needle, section)
+
+    def test_section_11_embeds_only_labeled_precomputed_means(self):
+        means = json.loads(re.search(r'PRECOMPUTED_MSE = json.loads\("""(.*?)"""\)', self.setup["source"], re.DOTALL)[1])
+        stored = json.loads(gen.RESULTS_PATH.read_text(encoding="utf-8"))
+        self.assertEqual(list(means), ["scaler", "pca", "selection"])
+        for name, versions in means.items():
+            for version, key in (("incorrect", "mistake_baseline"), ("correct", "correct_reference")):
+                results = stored[key][name]
+                self.assertEqual(list(results), ["20", "40", "60", "80", "100", "200", "500"])
+                self.assertEqual({len(mse) for mse in results.values()}, {100})
+                for shown, mse in zip(versions[version], results.values(), strict=True):
+                    self.assertAlmostEqual(shown, sum(mse) / 100, delta=6e-5)
+        self.assertIn("Precomputed reference results", self.setup["source"])
+        self.assertIn("precomputed reference results", self.md)
 
     def test_colab_widget_manager_is_enabled_in_colab_only(self):
         self.assertIn('if "google.colab" in sys.modules:', self.setup["source"])
@@ -150,6 +173,10 @@ class StudentNotebook(NotebookCase):
 class RepairCells(NotebookCase):
     """The starter is an executable copy of the incorrect example."""
 
+    def example(self, repair):
+        i = next(i for i, c in enumerate(self.cells) if repair.tag in c["metadata"].get("tags", []))
+        return next(c for c in self.cells if c["id"] == self.cells[i]["id"].replace("-repair", "-example"))
+
     def test_eight_editable_cells(self):
         tags = [t for c in self.cells for t in c["metadata"].get("tags", [])]
         self.assertEqual(tags, [r.tag for r in gen.REPAIRS])
@@ -159,7 +186,7 @@ class RepairCells(NotebookCase):
         for repair in gen.REPAIRS:
             i = next(i for i, c in enumerate(self.cells) if repair.tag in c["metadata"].get("tags", []))
             starter = self.cells[i]["source"].strip().splitlines()
-            example = next(c for c in self.cells if f"\nmistake_{repair.name} = freeze(" in c["source"])["source"].strip().splitlines()
+            example = self.example(repair)["source"].strip().splitlines()
             with self.subTest(repair.name):
                 self.assertEqual(starter[0], "# YOUR CODE HERE — repair the marked line(s)")
                 self.assertEqual("\n".join(starter[1:-1]), "\n".join(example).replace(f"\nmistake_{repair.name} =", f"\nyour_{repair.name} ="))
@@ -170,7 +197,7 @@ class RepairCells(NotebookCase):
         for repair in gen.REPAIRS:
             with self.subTest(repair.name):
                 self.assertEqual(repair.block.count("# ⚠ MISTAKE — "), sum(bad.count("⚠ MISTAKE") for bad in repair.fixes))
-                i = next(i for i, c in enumerate(self.cells) if f"\nmistake_{repair.name} = freeze(" in c["source"])
+                i = self.cells.index(self.example(repair))
                 bold = re.findall(r"\*\*`(.+?)`\*\*", self.cells[i - 1]["source"])
                 self.assertTrue(bold)
                 marked = "\n".join(line for line in repair.block.splitlines() if "⚠ MISTAKE" in line)

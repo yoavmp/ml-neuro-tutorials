@@ -5,10 +5,11 @@ collapsed setup cell by ``generate_exercise_12_notebook.py``, which also adds
 ``CORRECT_REFERENCE``: results of the repaired code, computed in advance by
 ``generate_exercise_12_reference_results.py`` on the same ABIDE rows. They are
 drawn only while the student's own repair is unverified, and are labeled so.
-``MISTAKE_BASELINE`` holds the slider results of the unedited mistakes, which
-would otherwise repeat minutes of fitting in the browser.
+``PRECOMPUTED_MSE`` holds the mean MSEs behind the bar graphs of Section 1.1.
+They are never recomputed in the notebook, and every graph says so. The
+student's own code runs only in the few splits that check a repair.
 
-Every slider writes fresh PNG bytes into one persistent image widget. Nothing
+The slider writes fresh PNG bytes into one persistent image widget. Nothing
 in a callback depends on captured output, on pyplot, or on a variable that a
 later notebook cell could replace.
 
@@ -29,7 +30,7 @@ MANIFEST_COLUMNS = json.loads(
     (Path(__file__).resolve().parents[1] / "book/lite/files/data/abide_age_brain.manifest.json").read_text()
 )["predictor_columns"]
 CORRECT_REFERENCE: dict = {}
-MISTAKE_BASELINE: dict = {}
+PRECOMPUTED_MSE: dict = {}
 CORTICAL_COLUMNS = MANIFEST_COLUMNS
 # --- EMBED ---
 import contextlib
@@ -83,7 +84,7 @@ def load_abide_table():
 # The activities of Section 1.1 read this private copy, never the notebook's own variables.
 _COHORT = {}
 MISTAKE_COLOR, CORRECT_COLOR = "#a3195b", "#1a9a82"
-SAMPLE_COLOR, COHORT_COLOR = "#2563a8", "#d9730d"
+INCORRECT_RED, CORRECT_GREEN = "#c0282d", "#3aa655"  # the bar graphs of Section 1.1
 
 
 def freeze(results):
@@ -109,11 +110,11 @@ def _axes(figsize):
     return Figure(figsize=figsize).subplots()
 
 
-def _finish(ax, title, xlabel, ylabel):
+def _finish(ax, title, xlabel, ylabel, title_size=11, label_size=10):
     """Label the graph and return it as PNG bytes, at twice the displayed size."""
-    ax.set_title(title, fontsize=11)
-    ax.set_xlabel(xlabel)
-    ax.set_ylabel(ylabel)
+    ax.set_title(title, fontsize=title_size)
+    ax.set_xlabel(xlabel, fontsize=label_size)
+    ax.set_ylabel(ylabel, fontsize=label_size)
     ax.spines[["top", "right"]].set_visible(False)
     ax.figure.tight_layout()
     buffer = io.BytesIO()
@@ -198,8 +199,7 @@ def _correct(state, name, yours):
 
 
 # ---- 1.1: one shared experiment ----
-PARTICIPANT_COUNTS = (20, 40, 60, 80, 100, 200, 500, 1004)
-SPLIT_SEEDS = range(12, 112)
+PARTICIPANT_COUNTS = (20, 40, 60, 80, 100, 200, 500)
 
 
 def sample_participants(n, seed):
@@ -209,34 +209,6 @@ def sample_participants(n, seed):
     """
     rows = np.random.default_rng(seed).permutation(len(_COHORT["y"]))[:n]
     return _COHORT["X"][rows], _COHORT["y"][rows], int(np.floor(0.8 * n))
-
-
-class _Splits:
-    """The validation MSE of one version of the code in 100 splits, computed once per sample size."""
-
-    def __init__(self, function, prepare):
-        self.function, self.prepare, self._mse = function, prepare, {}
-
-    def sample(self, n, seed):
-        X, y, cut = sample_participants(n, seed)
-        return (X if self.prepare is None else self.prepare(X, cut)), y, cut
-
-    def mse(self, n, say=None):
-        if n not in self._mse:
-            scores = []
-            for i, seed in enumerate(SPLIT_SEEDS):
-                if say and i % 20 == 0:
-                    say(f"Running your code in 100 splits of {n} participants: {i}% done ...")
-                scores.append(float(self.function(*self.sample(n, seed))))
-            self._mse[n] = scores
-        return np.array(self._mse[n])
-
-
-def run_100_splits(function, prepare=None):
-    """Score ``function(X, y, cut)`` in 100 random splits of 80 participants."""
-    splits = _Splits(function, prepare)
-    print(f"80 participants, 100 splits: mean validation MSE {splits.mse(80).mean():.2f} years²")
-    return splits
 
 
 @contextlib.contextmanager
@@ -307,19 +279,21 @@ def _check_model(calls, step, X_train, X_validation, y, cut, score):
     return None
 
 
-def _check_splits(yours, check):
-    """Run the student's function on a few samples and inspect every step."""
-    for n, seed in ((80, 12), (80, 111), (20, 12), (200, 12)):  # the default setting first
-        X, y, cut = yours.sample(n, seed)
+def _check_splits(function, check, prepare=None):
+    """Run the student's function on a few representative samples and inspect every step."""
+    for n, seed in ((80, 12), (80, 111), (20, 12), (200, 12)):
+        X, y, cut = sample_participants(n, seed)
+        if prepare is not None:
+            X = prepare(X, cut)
         with _recorded_steps() as calls:
-            score = yours.function(X.copy(), y.copy(), cut)
+            score = function(X.copy(), y.copy(), cut)
         problem = check(calls, X, y, cut, score)
         if problem:
             return problem
     return None
 
 
-def _check_scaler(yours):
+def _check_scaler(function):
     def check(calls, X, y, cut, score):
         problem = _check_fitted_step(calls, "StandardScaler", "the scaler", X, cut)
         if problem:
@@ -330,10 +304,10 @@ def _check_scaler(yours):
             return "changed", "Keep KNN with 5 neighbors."
         return _check_model(calls, "KNeighborsRegressor", scaler.transform(X[:cut]), scaler.transform(X[cut:]), y, cut, score)
 
-    return _check_splits(yours, check) or ("verified", "In every split checked, the scaler was fitted on the training rows only.")
+    return _check_splits(function, check) or ("verified", "In every split checked, the scaler was fitted on the training rows only.")
 
 
-def _check_pca(yours):
+def _check_pca(function):
     def check(calls, X, y, cut, score):
         problem = _check_fitted_step(calls, "PCA", "PCA", X, cut)
         if problem:
@@ -343,10 +317,13 @@ def _check_pca(yours):
             return "changed", "Keep five components."
         return _check_model(calls, "LinearRegression", pca.transform(X[:cut]), pca.transform(X[cut:]), y, cut, score)
 
-    return _check_splits(yours, check) or ("verified", "In every split checked, PCA was fitted on the training rows, and the validation rows were only transformed.")
+    def standardized(X, cut):
+        return StandardScaler().fit(X[:cut]).transform(X)
+
+    return _check_splits(function, check, standardized) or ("verified", "In every split checked, PCA was fitted on the training rows, and the validation rows were only transformed.")
 
 
-def _check_selection(yours):
+def _check_selection(function):
     def strongest(X, y):
         strength = np.abs(np.nan_to_num(np.corrcoef(X, y, rowvar=False)[-1, :-1]))
         return set(np.argsort(-strength, kind="stable")[:36])
@@ -370,71 +347,43 @@ def _check_selection(yours):
             return "changed", "Keep Ridge regression with alpha 10."
         return _check_model(calls, "Ridge", scaler.transform(X[:cut][:, columns]), scaler.transform(X[cut:][:, columns]), y, cut, score)
 
-    return _check_splits(yours, check) or ("verified", "In every split checked, the features were ranked with training participants only.")
+    return _check_splits(function, check) or ("verified", "In every split checked, the features were ranked with training participants only.")
 
 
-def _strip_plot(groups):
-    """Mistake minus correct MSE, one point per split, in one column per sample size."""
-    ax = _axes((7.0, 4.8))
-    ax.axhline(0, color="0.4", linewidth=1, zorder=1)
-    side = np.random.default_rng(12).uniform(-0.28, 0.28, len(SPLIT_SEEDS))  # the same split stays in the same place
-    for i, (label, mistake, correct, color, marker) in enumerate(groups):
-        ax.scatter(i + side, mistake - correct, s=30, alpha=0.55, color=color, marker=marker, linewidths=0, zorder=2, label=label)
-    ax.set_xlim(-0.6, len(groups) - 0.4)
-    ax.set_xticks(range(len(groups)), [label for label, *_ in groups])
-    if len(groups) > 1:
-        low, high = ax.get_ylim()
-        ax.set_ylim(low, high + 0.16 * (high - low))  # room for the legend
-        ax.legend(fontsize=9, frameon=False, ncols=2, loc="upper center")
-    return ax
+def _sample_size_bars(name, title):
+    """Mean validation MSE of both pipelines at every sample size, from the precomputed results."""
+    ax = _axes((10.5, 5.4))
+    x, tallest = np.arange(len(PARTICIPANT_COUNTS)), 0
+    for shift, key, label, color in (
+        (-0.21, "incorrect", "Incorrect pipeline", INCORRECT_RED),
+        (0.21, "correct", "Correct pipeline", CORRECT_GREEN),
+    ):
+        means = PRECOMPUTED_MSE[name][key]
+        bars = ax.bar(x + shift, means, 0.4, color=color, label=label)
+        ax.bar_label(bars, fmt="%.1f", fontsize=12, padding=2)
+        tallest = max(tallest, *means)
+    ax.set_xticks(x, [str(n) for n in PARTICIPANT_COUNTS])
+    ax.tick_params(labelsize=12)
+    ax.set_ylim(0, 1.22 * tallest)  # room for the legend above the tallest bar
+    ax.legend(fontsize=12, frameon=False, ncols=2, loc="upper center")
+    title = f"{title}\nPrecomputed reference results: mean of 100 random splits per bar"
+    png = _finish(ax, title, "Number of participants", "Mean validation MSE (years²)", title_size=13, label_size=13)
+    display(Image(png, retina=True))
 
 
-def _compare_splits(name, state, message, mistake, yours, start):
-    _status(state, message)
-    baseline = MISTAKE_BASELINE.get(name, {})
-    # The stored results describe the original example only, so check that this is still it.
-    unedited = "80" in baseline and np.allclose(mistake.mse(80), baseline["80"], atol=0.01, rtol=0)
-
-    def results(n, say):
-        wrong = np.array(baseline[str(n)]) if unedited else mistake.mse(n, say)
-        right = yours.mse(n, say) if state == "verified" else np.array(CORRECT_REFERENCE[name][str(n)])
-        return wrong, right
-
-    full = PARTICIPANT_COUNTS[-1]
-
-    def draw(n, say):
-        wrong, right = results(n, say)
-        cut = int(np.floor(0.8 * n))
-        if n == full:
-            groups = [(f"Full ABIDE cohort, selected (n = {n})", wrong, right, COHORT_COLOR, "s")]
-        else:
-            groups = [
-                (f"Selected sample (n = {n})", wrong, right, SAMPLE_COLOR, "o"),
-                (f"Full ABIDE cohort (n = {full})", *results(full, say), COHORT_COLOR, "s"),
-            ]
-        png = _finish(
-            _strip_plot(groups), f"{n} participants: {cut} training, {n - cut} validation, 100 random splits",
-            "Participants in each split", f"MSE of mistake − MSE of {_correct_label(state).lower()} (years²)",
-        )
-        text = (
-            f"<b>n = {n}:</b> mean MSE {wrong.mean():.2f} (mistake) and {right.mean():.2f} ({_correct_label(state).lower()}) years². "
-            f"Mean absolute gap within a split: <b>{np.abs(wrong - right).mean():.2f} years²</b>."
-        )
-        return png, text
-
-    _with_control("Total participants:", PARTICIPANT_COUNTS, start, draw)
+def compare_scaler(function):
+    _status(*_check_scaler(function))
+    _sample_size_bars("scaler", "Scaler fitted before or after the split")
 
 
-def compare_scaler(mistake, yours, start=80):
-    _compare_splits("scaler", *_check_scaler(yours), mistake, yours, start)
+def compare_pca(function):
+    _status(*_check_pca(function))
+    _sample_size_bars("pca", "PCA fitted before or after the split")
 
 
-def compare_pca(mistake, yours, start=80):
-    _compare_splits("pca", *_check_pca(yours), mistake, yours, start)
-
-
-def compare_selection(mistake, yours, start=80):
-    _compare_splits("selection", *_check_selection(yours), mistake, yours, start)
+def compare_selection(function):
+    _status(*_check_selection(function))
+    _sample_size_bars("selection", "Features selected before or after the split")
 
 
 # ---- 1.2 ----

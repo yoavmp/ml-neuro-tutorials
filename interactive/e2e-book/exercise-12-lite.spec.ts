@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-// Real-browser proof for Exercise 12 ("Common Mistakes and Pitfalls", WP76)
+// Real-browser proof for Exercise 12 ("Common Mistakes and Pitfalls", WP76/WP77)
 // against the combined jupyter-book + jupyter-lite build. Repairs are typed
 // in from the committed reference notebook, so this spec can never drift from
 // the solutions the Python tests verify. Set EXERCISE_12_BASE_URL to run the
@@ -28,22 +28,14 @@ const reference = readCells(path.join(root, "scripts/reference_notebooks/exercis
 const repairs = reference
   .filter((c) => c.metadata.tags?.some((t) => t.startsWith("wp76-repair-")))
   .map((c) => ({ name: c.metadata.tags![0]!.replace("wp76-repair-", ""), source: (c.source as string).trim() }));
+/** The last line of a repair cell: the comparison, which appears in no other visible cell. */
+const comparison = (name: string) => repairs.find((r) => r.name === name)!.source.split("\n").at(-1)!;
 
-// [example, prefix of its readout, smallest, middle, largest, default setting]
-const SLIDERS = [
-  ["scaler", "n = ", 20, 100, 1004, 80],
-  ["pca", "n = ", 20, 100, 1004, 80],
-  ["selection", "n = ", 20, 100, 1004, 80],
-  ["scaling", "", 10, 50, 360, 20],
-] as const;
+// Section 1.1 has static graphs of precomputed results; only Section 2 has a slider.
+const STATIC = ["scaler", "pca", "selection"];
+const SETTINGS = [10, 50, 360] as const;
+const DEFAULT = 20;
 const stored = JSON.parse(fs.readFileSync(path.join(root, "scripts/exercise_12_reference_results.json"), "utf8"));
-const mean = (values: number[]) => values.reduce((a, b) => a + b, 0) / values.length;
-
-/** The MSEs that the readout must show for one setting, from the stored results. */
-function expectedNumbers(name: string, value: number): string[] {
-  if (name === "scaling") return [stored.correct_reference.scaling[value].KNN.toFixed(2)];
-  return [stored.mistake_baseline, stored.correct_reference].map((r) => mean(r[name][value]).toFixed(2));
-}
 
 /** A fingerprint of the pixels that the browser shows, not of a file name. */
 async function pixels(cell: Locator): Promise<string> {
@@ -59,30 +51,41 @@ async function pixels(cell: Locator): Promise<string> {
   });
 }
 
-async function setSlider(cell: Locator, name: string, prefix: string, value: number) {
+async function setSlider(cell: Locator, value: number) {
   const handle = cell.locator(".noUi-handle").first();
   const readout = cell.locator(".widget-readout").first();
   await handle.focus();
   await handle.press("Home");
   for (let i = 0; i < 12 && (await readout.innerText()) !== String(value); i++) await handle.press("ArrowRight");
   await expect(readout).toHaveText(String(value));
-  const note = cell.locator(".widget-html b", { hasText: `${prefix}${value}` }).first();
-  await expect(note, `${name} at ${value}`).toBeVisible({ timeout: 240_000 });
-  for (const number of expectedNumbers(name, value)) await expect(note.locator(".."), `${name} at ${value}`).toContainText(number);
-  await expect(cell.locator(".jp-OutputArea img"), name).toHaveCount(1);
+  const note = cell.locator(".widget-html b", { hasText: `${value}` }).first();
+  await expect(note, `scaling at ${value}`).toBeVisible({ timeout: 60_000 });
+  await expect(note.locator(".."), `scaling at ${value}`).toContainText(stored.correct_reference.scaling[value].KNN.toFixed(2));
+  await expect(cell.locator(".jp-OutputArea img")).toHaveCount(1);
   return pixels(cell);
 }
 
 /** Minimum, middle, maximum, default: each graph differs, and the default comes back exactly. */
-async function sweep(page: Page, which: readonly (typeof SLIDERS)[number][] = SLIDERS) {
-  for (const [name, prefix, low, middle, high, start] of which) {
-    const cell = await scrollToVisible(page, `your_${name} = freeze(`);
-    const original = await pixels(cell);
-    const seen = [original];
-    for (const value of [low, middle, high]) seen.push(await setSlider(cell, name, prefix, value));
-    expect(new Set(seen).size, name).toBe(4);
-    expect(await setSlider(cell, name, prefix, start), name).toBe(original);
+async function sweep(page: Page) {
+  const cell = await scrollToVisible(page, comparison("scaling"));
+  const original = await pixels(cell);
+  const seen = [original];
+  for (const value of SETTINGS) seen.push(await setSlider(cell, value));
+  expect(new Set(seen).size).toBe(4);
+  expect(await setSlider(cell, DEFAULT)).toBe(original);
+}
+
+/** One wide static graph per Section 1.1 example, without any control. Returns their pixels. */
+async function staticGraphs(page: Page) {
+  const seen: string[] = [];
+  for (const name of STATIC) {
+    const cell = await scrollToVisible(page, comparison(name));
+    await expect(cell.locator(".jp-OutputArea img"), name).toHaveCount(1);
+    await expect(cell.locator(".noUi-handle, .widget-slider"), name).toHaveCount(0);
+    seen.push(await pixels(cell));
   }
+  expect(new Set(seen).size).toBe(3);
+  return seen;
 }
 
 async function scrollWindowed(page: Page, fraction: number) {
@@ -135,7 +138,7 @@ async function waitUntilIdle(page: Page) {
 }
 
 async function replaceAndRun(page: Page, name: string, source: string) {
-  const cell = await scrollToVisible(page, `your_${name} = freeze(`);
+  const cell = await scrollToVisible(page, comparison(name));
   await cell.locator(".cm-content").first().click();
   await page.keyboard.press(`${MOD}+A`);
   await page.keyboard.press("Backspace");
@@ -179,33 +182,26 @@ test("untouched template: Run All gives no errors, and no starter passes as repa
   expect(text).toContain("681 training and 227 validation participants with a known FIQ");
   expect(text).toContain("Your code still repeats the mistake.");
   expect(text).not.toContain("Repair verified");
-  for (const gone of ["simulated", "1.4", "Participant leakage", "reaction_time", "EEG", "voxel", "majority", "Confusion matrix", "1.3.3", "winning CV"]) {
+  for (const gone of ["simulated", "1.4", "Participant leakage", "reaction_time", "EEG", "voxel", "majority", "Confusion matrix", "1.3.3", "winning CV", "Total participants", "absolute gap"]) {
     expect(text).not.toContain(gone);
   }
 
   // One graph per example, and only in the cell the student repairs.
   for (const { name } of repairs) {
-    const starter = await scrollToVisible(page, `your_${name} = freeze(`);
+    const starter = await scrollToVisible(page, comparison(name));
     await expect(starter, name).toContainText("Your code still repeats the mistake.");
     await expect(starter.locator(".jp-OutputArea img"), name).toHaveCount(1);
   }
 });
 
-test("untouched template: every slider redraws its own graph after Run All", async ({ page }) => {
+test("untouched template: static graphs in Section 1.1, and the Section 2 slider redraws after Run All", async ({ page }) => {
   await open(page);
   await runAllCells(page);
+  await staticGraphs(page);
   await sweep(page);
 
-  // Alternate two distant sliders: neither may disturb the other's graph.
-  const [scaler, , , scaling] = SLIDERS;
-  const first = await setSlider(await scrollToVisible(page, "your_scaler = freeze("), scaler[0], scaler[1], 200);
-  const second = await setSlider(await scrollToVisible(page, "your_scaling = freeze("), scaling[0], scaling[1], 100);
-  expect(await pixels(await scrollToVisible(page, "your_scaler = freeze("))).toBe(first);
-  await setSlider(await scrollToVisible(page, "your_scaler = freeze("), scaler[0], scaler[1], 20);
-  expect(await pixels(await scrollToVisible(page, "your_scaling = freeze("))).toBe(second);
-
   // A mouse drag must redraw as well as the keyboard does.
-  const cell = await scrollToVisible(page, "your_scaler = freeze(");
+  const cell = await scrollToVisible(page, comparison("scaling"));
   const before = await pixels(cell);
   const handle = (await cell.locator(".noUi-handle").first().boundingBox())!;
   const track = (await cell.locator(".noUi-target").first().boundingBox())!;
@@ -214,25 +210,27 @@ test("untouched template: every slider redraws its own graph after Run All", asy
   await page.mouse.down();
   await page.mouse.move(track.x + track.width, handle.y + handle.height / 2, { steps: 8 });
   await page.mouse.up();
-  await expect(cell.locator(".widget-html b", { hasText: "n = 1004" })).toBeVisible();
+  await expect(cell.locator(".widget-html b", { hasText: "360" })).toBeVisible();
   expect(await pixels(cell)).not.toBe(before);
 });
 
-test("solved notebook: every slider still redraws after all repairs and a rerun", async ({ page }) => {
+test("solved notebook: repairs leave the static graphs unchanged, and the slider still redraws after a rerun", async ({ page }) => {
   await open(page);
   await runAllCells(page);
+  const before = await staticGraphs(page);
   for (const { name, source } of repairs) await replaceAndRun(page, name, source);
   for (const { name } of repairs) {
-    const cell = await scrollToVisible(page, `your_${name} = freeze(`);
+    const cell = await scrollToVisible(page, comparison(name));
     await expect(cell, name).toContainText("Repair verified", { timeout: 240_000 });
   }
   await waitUntilIdle(page);
+  expect(await staticGraphs(page)).toEqual(before);
   await sweep(page);
-  const cell = await scrollToVisible(page, "your_selection = freeze(");
+  const cell = await scrollToVisible(page, comparison("scaling"));
   await cell.locator(".cm-content").first().click();
   await page.keyboard.press("Shift+Enter");
   await waitUntilIdle(page);
-  await sweep(page, [SLIDERS[2]]);
+  await sweep(page);
 });
 
 test("stays usable at a 390px viewport, with readable control labels", async ({ page }) => {
@@ -241,13 +239,15 @@ test("stays usable at a 390px viewport, with readable control labels", async ({ 
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(overflow).toBeLessThanOrEqual(2);
   await runAllCells(page);
-  for (const call of ["your_scaler = freeze(", "your_scaling = freeze("]) {
-    const cell = await scrollToVisible(page, call);
-    const labels = cell.locator(".widget-controls-row .widget-label");
-    expect(await labels.count()).toBeGreaterThan(0);
-    for (const label of await labels.all()) {
-      expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 2)).toBe(true);
-    }
+  const labels = (await scrollToVisible(page, comparison("scaling"))).locator(".widget-controls-row .widget-label");
+  expect(await labels.count()).toBeGreaterThan(0);
+  for (const label of await labels.all()) {
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 2)).toBe(true);
+  }
+  for (const name of STATIC) {
+    const cell = await scrollToVisible(page, comparison(name));
+    const [image, output] = [await cell.locator(".jp-OutputArea img").boundingBox(), await cell.boundingBox()];
+    expect(image!.x + image!.width, name).toBeLessThanOrEqual(output!.x + output!.width + 1);
   }
 });
 
@@ -269,11 +269,11 @@ test("every repair verifies in place, questions grade, and the download keeps th
     await q.locator("button", { hasText: "Check answer" }).click();
     return q;
   };
-  const prompt = "With 20 participants, the points spread";
-  let q = await answer(prompt, "PCA did not leak");
+  const prompt = "With 20 participants, the incorrect pipeline has a much higher MSE";
+  let q = await answer(prompt, "The incorrect pipeline did not leak");
   await expect(q).toContainText("Not quite");
-  q = await answer(prompt, "The leaky PCA changes the score a lot");
-  await expect(q).toContainText("Correct: the distance from zero");
+  q = await answer(prompt, "Leakage can also make a score look worse");
+  await expect(q).toContainText("Correct: leakage can lower or raise");
 
   const mine = "My answer: I will list which rows informed each step.";
   const reflection = await scrollToVisible(page, "Which data informed each decision?", ".jp-MarkdownCell");
@@ -293,7 +293,7 @@ test("every repair verifies in place, questions grade, and the download keeps th
   await page.click("text=Reset from course template");
   await page.locator(".jp-Dialog-button", { hasText: "Reset" }).first().click();
   await page.waitForTimeout(2_000);
-  const restored = await scrollToVisible(page, "your_scaler = freeze(");
+  const restored = await scrollToVisible(page, "compare_scaler(knn_on_one_split)");
   await expect(restored).toContainText("YOUR CODE HERE — repair the marked line(s)");
   await page.click("text=Back to course contents");
   await page.waitForURL(/contents\.html/);

@@ -4,8 +4,11 @@
 The student notebook must draw a correct reference before a repair is done,
 without containing the solution. This script runs the reference notebook's own
 visible cells (same data files, rows, and settings) and stores only the
-resulting numbers in ``exercise_12_reference_results.json``. It also stores
-the slider results of the three unedited mistakes in Section 1.1.
+resulting numbers in ``exercise_12_reference_results.json``.
+
+For Section 1.1 it runs both the incorrect and the repaired function in 100
+random splits (seeds 12 to 111) of every sample size, and stores each split's
+validation MSE. The notebook generator embeds only their means.
 
 Modes:
   --write   run the repaired code and store its results.
@@ -34,39 +37,64 @@ def _round(values, digits=3):
     return [round(float(v), digits) for v in values]
 
 
-def code_cells() -> list[str]:
+def code_cells() -> dict[str, str]:
     import generate_exercise_12_notebook as gen
 
     cells = [s.render("reference") if isinstance(s, gen.Editable) else s for s in gen._all_specs("reference")]
     skip = ("show_question(", "compare_")
-    return [
-        "\n".join(line for line in c["source"].splitlines() if not line.startswith(skip))
+    return {
+        c["id"]: "\n".join(line for line in c["source"].splitlines() if not line.startswith(skip))
         for c in cells
         if c["cell_type"] == "code" and not c["id"].endswith("-setup")
-    ]
+    }
+
+
+SPLIT_SEEDS = range(12, 112)
+SPLIT_FUNCTIONS = {  # Section 1.1: cell, and the function that both of its versions define
+    "scaler": ("wp76-111", "knn_on_one_split"),
+    "pca": ("wp76-112", "pca_regression_on_one_split"),
+    "selection": ("wp76-113", "ridge_on_one_split"),
+}
+
+
+def split_mse(ns: dict, name: str, function) -> dict:
+    """The validation MSE of one function in every split, per sample size."""
+    scores: dict[str, list] = {}
+    for n in ns["PARTICIPANT_COUNTS"]:
+        scores[str(n)] = []
+        for seed in SPLIT_SEEDS:
+            X, y, cut = ns["sample_participants"](n, seed)
+            X = ns["standardize"](X, cut) if name == "pca" else X
+            scores[str(n)].append(function(X, y, cut))
+        scores[str(n)] = _round(scores[str(n)])
+    return scores
 
 
 def compute() -> dict:
     import exercise_12_display as display
 
     ns = {k: v for k, v in vars(display).items() if not k.startswith("__")}
+    versions: dict[str, dict] = {"example": {}, "repair": {}}
     old = os.getcwd()
     os.chdir(REPO_ROOT / "book" / "lite" / "files")
     try:
         with contextlib.redirect_stdout(io.StringIO()):
-            for source in code_cells():
+            for cell_id, source in code_cells().items():
                 exec(source, ns)
+                for name, (section, function) in SPLIT_FUNCTIONS.items():
+                    for version in versions:
+                        if cell_id == f"{section}-{version}":
+                            versions[version][name] = ns[function]
     finally:
         os.chdir(old)
-    split_names = ("scaler", "pca", "selection")
 
-    def by_size(prefix: str) -> dict:
-        return {name: {str(n): _round(ns[f"{prefix}_{name}"].mse(n)) for n in ns["PARTICIPANT_COUNTS"]} for name in split_names}
+    def by_size(version: str) -> dict:
+        return {name: split_mse(ns, name, versions[version][name]) for name in SPLIT_FUNCTIONS}
 
     return {
-        "mistake_baseline": by_size("mistake"),
+        "mistake_baseline": by_size("example"),
         "correct_reference": {
-            **by_size("your"),
+            **by_size("repair"),
             "target_column": _round(ns["your_target_column"]["predicted_age"]),
             "target_pca": _round(ns["your_target_pca"]["predicted_age"]),
             "tree": {"selected_depth": ns["your_tree"]["selected_depth"], "predicted_age": _round(ns["your_tree"]["predicted_age"])},
@@ -78,7 +106,7 @@ def compute() -> dict:
 
 def fingerprint() -> dict:
     return {
-        "code_sha256": hashlib.sha256("\n\n".join(code_cells()).encode()).hexdigest(),
+        "code_sha256": hashlib.sha256("\n\n".join(code_cells().values()).encode()).hexdigest(),
         "data_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in DATA_FILES},
     }
 
